@@ -674,16 +674,16 @@ async def detect_alignment(request: Dict[str, Any]):
     if not ALIGNMENT_AVAILABLE:
         return {
             "success": False,
-            "percent_match": 0,
-            "confidence": 0,
+            "percent_match": 0.0,
+            "confidence": 0.0,
             "method_used": "none",
-            "position_offset": [0, 0],
-            "rotation_offset": 0,
+            "position_offset": [0.0, 0.0],
+            "rotation_offset": 0.0,
             "scale_factor": 1.0,
             "instructions": {},
             "keypoints_matched": 0,
-            "processing_time": 0,
-            "timestamp": time.time(),
+            "processing_time": 0.0,
+            "timestamp": str(time.time()),
             "error": "Alignment algorithm not available"
         }
     
@@ -713,47 +713,47 @@ async def detect_alignment(request: Dict[str, Any]):
         if result is None:
             return {
                 "success": False,
-                "percent_match": 0,
-                "confidence": 0,
-                "method_used": method,
-                "position_offset": [0, 0],
-                "rotation_offset": 0,
+                "percent_match": 0.0,
+                "confidence": 0.0,
+                "method_used": str(method),
+                "position_offset": [0.0, 0.0],
+                "rotation_offset": 0.0,
                 "scale_factor": 1.0,
                 "instructions": {},
                 "keypoints_matched": 0,
-                "processing_time": 0,
-                "timestamp": time.time(),
+                "processing_time": 0.0,
+                "timestamp": str(time.time()),
                 "error": "No alignment detected"
             }
         
         return {
-            "success": result.success,
-            "percent_match": result.percent_match,
-            "confidence": result.confidence,
-            "method_used": result.method_used,
-            "position_offset": result.position_offset,
-            "rotation_offset": result.rotation_offset,
-            "scale_factor": result.scale_factor,
-            "instructions": result.instructions,
-            "keypoints_matched": result.keypoints_matched,
-            "processing_time": result.processing_time,
-            "timestamp": result.timestamp
+            "success": bool(result.success),
+            "percent_match": float(result.percent_match),
+            "confidence": float(result.confidence),
+            "method_used": str(result.method_used),
+            "position_offset": [float(result.position_offset[0]), float(result.position_offset[1])],
+            "rotation_offset": float(result.rotation_offset),
+            "scale_factor": float(result.scale_factor),
+            "instructions": {k: float(v) for k, v in result.instructions.items()},
+            "keypoints_matched": int(result.keypoints_matched),
+            "processing_time": float(result.processing_time),
+            "timestamp": str(result.timestamp)
         }
         
     except Exception as e:
         logger.error(f"Alignment detection failed: {e}")
         return {
             "success": False,
-            "percent_match": 0,
-            "confidence": 0,
-            "method_used": method,
-            "position_offset": [0, 0],
-            "rotation_offset": 0,
+            "percent_match": 0.0,
+            "confidence": 0.0,
+            "method_used": str(method),
+            "position_offset": [0.0, 0.0],
+            "rotation_offset": 0.0,
             "scale_factor": 1.0,
             "instructions": {},
             "keypoints_matched": 0,
-            "processing_time": 0,
-            "timestamp": time.time(),
+            "processing_time": 0.0,
+            "timestamp": str(time.time()),
             "error": str(e)
         }
 
