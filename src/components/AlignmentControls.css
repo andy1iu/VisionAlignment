@@ -1,0 +1,215 @@
+/* Alignment Controls Styles */
+.alignment-controls {
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+  border: 1px solid #0f3460;
+  border-radius: 12px;
+  padding: 20px;
+  margin: 20px 0;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(10px);
+}
+
+.alignment-controls-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #0f3460;
+}
+
+.alignment-controls-header h3 {
+  color: #e94560;
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.alignment-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-indicator {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  transition: all 0.3s ease;
+}
+
+.status-indicator.active {
+  background: #00ff88;
+  box-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
+  animation: pulse 2s infinite;
+}
+
+.status-indicator.inactive {
+  background: #666;
+}
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 10px rgba(0, 255, 136, 0.5); }
+  50% { box-shadow: 0 0 20px rgba(0, 255, 136, 0.8); }
+  100% { box-shadow: 0 0 10px rgba(0, 255, 136, 0.5); }
+}
+
+.alignment-status span {
+  color: #ffffff;
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+
+.alignment-controls-content {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.template-selection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.template-selection label {
+  color: #ffffff;
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+
+.template-selection select {
+  background: #0f3460;
+  border: 1px solid #16213e;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #ffffff;
+  font-size: 0.9rem;
+  transition: all 0.3s ease;
+}
+
+.template-selection select:focus {
+  outline: none;
+  border-color: #e94560;
+  box-shadow: 0 0 0 2px rgba(233, 69, 96, 0.2);
+}
+
+.template-selection select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.alignment-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.start-alignment-btn,
+.stop-alignment-btn {
+  padding: 12px 20px;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.start-alignment-btn {
+  background: linear-gradient(135deg, #00ff88 0%, #00cc6a 100%);
+  color: #000;
+}
+
+.start-alignment-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #00cc6a 0%, #00aa55 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 15px rgba(0, 255, 136, 0.3);
+}
+
+.start-alignment-btn:disabled {
+  background: #666;
+  color: #999;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.stop-alignment-btn {
+  background: linear-gradient(135deg, #e94560 0%, #c73650 100%);
+  color: #fff;
+}
+
+.stop-alignment-btn:hover {
+  background: linear-gradient(135deg, #c73650 0%, #a02a42 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 15px rgba(233, 69, 96, 0.3);
+}
+
+.alignment-info {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 15px;
+  margin-top: 15px;
+  padding-top: 15px;
+  border-top: 1px solid #0f3460;
+}
+
+.info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.info-label {
+  color: #888;
+  font-size: 0.8rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.info-value {
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .alignment-controls-content {
+    grid-template-columns: 1fr;
+    gap: 15px;
+  }
+  
+  .alignment-info {
+    grid-template-columns: 1fr;
+  }
+  
+  .alignment-controls-header {
+    flex-direction: column;
+    gap: 10px;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 480px) {
+  .alignment-controls {
+    padding: 15px;
+    margin: 15px 0;
+  }
+  
+  .alignment-controls-header h3 {
+    font-size: 1.1rem;
+  }
+  
+  .start-alignment-btn,
+  .stop-alignment-btn {
+    padding: 10px 16px;
+    font-size: 0.85rem;
+  }
+}

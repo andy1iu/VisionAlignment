@@ -5,6 +5,7 @@ import GuidancePanel from './GuidancePanel'
 import AuditTrail, { AuditEntry } from './AuditTrail'
 import AlertSystem, { Alert } from './AlertSystem'
 import SMSSettings from './SMSSettings'
+import AlignmentControls from './AlignmentControls'
 
 interface AlignmentData {
   percentMatch: number
@@ -37,6 +38,13 @@ interface AlignmentViewProps {
   onOpenDashboard: () => void
   onBackToGrid?: () => void
   cameraStreamUrl?: string
+  // Real alignment props
+  useRealAlignment?: boolean
+  availableTemplates?: string[]
+  selectedTemplate?: string
+  onStartRealAlignment?: () => void
+  onStopRealAlignment?: () => void
+  onTemplateChange?: (templateId: string) => void
 }
 
 const AlignmentView: React.FC<AlignmentViewProps> = ({
@@ -57,7 +65,14 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
   onCloseSMSSettings,
   onOpenDashboard,
   onBackToGrid,
-  cameraStreamUrl
+  cameraStreamUrl,
+  // Real alignment props
+  useRealAlignment,
+  availableTemplates,
+  selectedTemplate,
+  onStartRealAlignment,
+  onStopRealAlignment,
+  onTemplateChange
 }) => {
   const getMatchStatus = (percent: number) => {
     if (percent >= 90) return 'aligned'
@@ -93,6 +108,20 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
           <GuidancePanel instructions={alignmentData.instructions} />
         </div>
       </div>
+
+      {/* Alignment Controls */}
+      {(onStartRealAlignment && onStopRealAlignment && onTemplateChange) && (
+        <div className="alignment-controls-container">
+          <AlignmentControls
+            useRealAlignment={useRealAlignment}
+            availableTemplates={availableTemplates}
+            selectedTemplate={selectedTemplate}
+            onStartRealAlignment={onStartRealAlignment}
+            onStopRealAlignment={onStopRealAlignment}
+            onTemplateChange={onTemplateChange}
+          />
+        </div>
+      )}
 
       <div className="bottom-panel">
         <div className="bottom-left">

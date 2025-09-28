@@ -206,13 +206,6 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
         </div>
 
         <div className="header-center">
-          <div className="header-title">
-            <h1>System Dashboard</h1>
-            <div className="last-updated">
-              <Clock size={14} />
-              <span>Last updated: {lastUpdate.toLocaleTimeString()}</span>
-            </div>
-          </div>
         </div>
 
         <div className="header-right">

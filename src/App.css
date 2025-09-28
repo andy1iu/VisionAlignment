@@ -53,6 +53,12 @@
   min-width: 0;
 }
 
+/* Alignment Controls Container */
+.alignment-controls-container {
+  margin: 20px 0;
+  padding: 0 20px;
+}
+
 /* Responsive design for different screen sizes */
 @media (max-width: 1200px) {
   .right-panel {
@@ -62,6 +68,10 @@
   
   .left-panel {
     max-width: calc(100% - 296px);
+  }
+  
+  .alignment-controls-container {
+    padding: 0 10px;
   }
 }
 
