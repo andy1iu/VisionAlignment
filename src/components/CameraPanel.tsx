@@ -42,6 +42,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   }, [streamUrl])
 
   const getMatchColor = (percent: number) => {
+    if (percent === 0) return '#5f6368' // N/A state
     if (percent >= 90) return '#137333'
     if (percent >= 70) return '#ea8600'
     return '#d93025'
@@ -147,7 +148,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
             className="match-indicator"
             style={{ backgroundColor: getMatchColor(percentMatch) }}
           >
-            {Math.round(percentMatch)}% Match
+            {percentMatch === 0 ? 'N/A' : `${Math.round(percentMatch)}% Match`}
           </div>
           <div className="snapshot-controls">
             <button

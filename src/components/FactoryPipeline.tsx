@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import AlignmentView from './AlignmentView';
 import { STREAM_URLS } from '../config/streamUrls';
+import { alignmentService, AlignmentData } from '../services/alignmentService';
 import './FactoryPipeline.css';
 
 // --- Reusable Sparkline Chart Component ---
@@ -146,28 +147,19 @@ interface FactoryNode {
   efficiencyHistory: number[]; tempHistory: number[];
   cameraId?: string;
   streamUrl?: string;
-  alignmentData?: {
-    percentMatch: number;
-    masterId: string;
-    timestamp: string;
-    instructions: {
-      moveRight: number;
-      moveUp: number;
-      rotateCCW: number;
-      moveCloser: number;
-    };
-  };
+  alignmentData?: AlignmentData;
+  templateId?: string;
 }
 
 const LINE1_MAIN_STREAM_URL = STREAM_URLS.line1Main
 
 const initialFactoryNodes: FactoryNode[] = [
-  { id: 'raw-materials', x: 50, y: 250, name: 'Raw Materials', lineLabel: 'Material Intake', type: 'camera-station', status: 'active', value: 98, unit: '% match', icon: <Package size={32} />, color: '#3b82f6', efficiency: 98.2, temp: 22, efficiencyHistory: [98.2], tempHistory: [22], cameraId: 'cam-raw-materials', alignmentData: { percentMatch: 98.2, masterId: 'RAW-MAT', timestamp: new Date().toISOString(), instructions: { moveRight: 0, moveUp: 0, rotateCCW: 0, moveCloser: 0 } } },
-  { id: 'assembly-1', x: 300, y: 100, name: 'Main View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'processing', value: 95, unit: '% match', icon: <Wrench size={32} />, color: '#10b981', efficiency: 95.1, temp: 45, efficiencyHistory: [95.1], tempHistory: [45], cameraId: 'cam-line1-main', streamUrl: LINE1_MAIN_STREAM_URL, alignmentData: { percentMatch: 95.1, masterId: 'LINE1-MAIN', timestamp: new Date().toISOString(), instructions: { moveRight: 1, moveUp: 0, rotateCCW: 0.3, moveCloser: 0 } } },
-  { id: 'quality-check', x: 550, y: 100, name: 'Side View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'active', value: 92, unit: '% match', icon: <CheckCircle size={32} />, color: '#f59e0b', efficiency: 92.3, temp: 30, efficiencyHistory: [92.3], tempHistory: [30], cameraId: 'cam-line1-side', alignmentData: { percentMatch: 92.3, masterId: 'LINE1-SIDE', timestamp: new Date().toISOString(), instructions: { moveRight: 2, moveUp: 1, rotateCCW: 0.8, moveCloser: 1 } } },
-  { id: 'assembly-2', x: 300, y: 400, name: 'Main View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'active', value: 89, unit: '% match', icon: <Settings size={32} />, color: '#8b5cf6', efficiency: 89.7, temp: 48, efficiencyHistory: [89.7], tempHistory: [48], cameraId: 'cam-line2-main', alignmentData: { percentMatch: 89.7, masterId: 'LINE2-MAIN', timestamp: new Date().toISOString(), instructions: { moveRight: 0, moveUp: 2, rotateCCW: 1.1, moveCloser: 0 } } },
-  { id: 'final-inspection', x: 550, y: 400, name: 'Side View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'error', value: 76, unit: '% match', icon: <Camera size={32} />, color: '#ef4444', efficiency: 76.4, temp: 32, efficiencyHistory: [76.4], tempHistory: [32], cameraId: 'cam-line2-side', alignmentData: { percentMatch: 76.4, masterId: 'LINE2-SIDE', timestamp: new Date().toISOString(), instructions: { moveRight: 4, moveUp: 3, rotateCCW: 2.2, moveCloser: 2 } } },
-  { id: 'finished-goods', x: 800, y: 250, name: 'Finished Goods', lineLabel: 'Outbound QA', type: 'camera-station', status: 'active', value: 97, unit: '% match', icon: <Activity size={32} />, color: '#059669', efficiency: 97.8, temp: 25, efficiencyHistory: [97.8], tempHistory: [25], cameraId: 'cam-finished-goods', alignmentData: { percentMatch: 97.8, masterId: 'FINISHED', timestamp: new Date().toISOString(), instructions: { moveRight: 0, moveUp: 0, rotateCCW: 0.2, moveCloser: 0 } } },
+  { id: 'raw-materials', x: 50, y: 250, name: 'Raw Materials', lineLabel: 'Material Intake', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Package size={32} />, color: '#3b82f6', efficiency: 0, temp: 22, efficiencyHistory: [0], tempHistory: [22], cameraId: 'cam-raw-materials', templateId: 'RAW-MAT' },
+  { id: 'assembly-1', x: 300, y: 100, name: 'Main View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'processing', value: 0, unit: '% match', icon: <Wrench size={32} />, color: '#10b981', efficiency: 0, temp: 45, efficiencyHistory: [0], tempHistory: [45], cameraId: 'cam-line1-main', streamUrl: LINE1_MAIN_STREAM_URL, templateId: 'LINE1-MAIN' },
+  { id: 'quality-check', x: 550, y: 100, name: 'Side View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <CheckCircle size={32} />, color: '#f59e0b', efficiency: 0, temp: 30, efficiencyHistory: [0], tempHistory: [30], cameraId: 'cam-line1-side', templateId: 'LINE1-SIDE' },
+  { id: 'assembly-2', x: 300, y: 400, name: 'Main View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Settings size={32} />, color: '#8b5cf6', efficiency: 0, temp: 48, efficiencyHistory: [0], tempHistory: [48], cameraId: 'cam-line2-main', templateId: 'LINE2-MAIN' },
+  { id: 'final-inspection', x: 550, y: 400, name: 'Side View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'error', value: 0, unit: '% match', icon: <Camera size={32} />, color: '#ef4444', efficiency: 0, temp: 32, efficiencyHistory: [0], tempHistory: [32], cameraId: 'cam-line2-side', templateId: 'LINE2-SIDE' },
+  { id: 'finished-goods', x: 800, y: 250, name: 'Finished Goods', lineLabel: 'Outbound QA', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Activity size={32} />, color: '#059669', efficiency: 0, temp: 25, efficiencyHistory: [0], tempHistory: [25], cameraId: 'cam-finished-goods', templateId: 'FINISHED' },
 ];
 
 const connections = [
@@ -181,33 +173,110 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
   const [isRunning, setIsRunning] = useState(true);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [showAlignmentView, setShowAlignmentView] = useState(false);
+  
+  // Debug showAlignmentView changes
+  useEffect(() => {
+    console.log('showAlignmentView changed to:', showAlignmentView);
+  }, [showAlignmentView]);
   const [currentTime, setCurrentTime] = useState(new Date());
+  const [availableTemplates, setAvailableTemplates] = useState<string[]>([]);
   
   const svgRef = useRef<SVGSVGElement>(null);
   const { transform, resetZoom } = usePanZoom(svgRef);
+
+  // Load available templates on component mount
+  useEffect(() => {
+    const loadTemplates = async () => {
+      try {
+        const templates = await alignmentService.getTemplates();
+        setAvailableTemplates(templates);
+      } catch (error) {
+        console.error('Failed to load templates:', error);
+      }
+    };
+    loadTemplates();
+  }, []);
+
+  // Set up alignment service callback for real-time updates
+  useEffect(() => {
+    const handleAlignmentResult = (result: any) => {
+      setNodes(currentNodes =>
+        currentNodes.map(node => {
+          // Match by current template ID since the service tracks this
+          if (node.templateId && alignmentService.getCurrentTemplateId() === node.templateId) {
+            const alignmentData = alignmentService.convertToUIFormat(result);
+            const newValue = Math.round(alignmentData.percentMatch);
+            const newEfficiency = alignmentData.percentMatch;
+            
+            return {
+              ...node,
+              value: newValue,
+              efficiency: newEfficiency,
+              alignmentData: alignmentData,
+              efficiencyHistory: [...node.efficiencyHistory.slice(-14), newEfficiency],
+              status: newEfficiency >= 90 ? 'active' : newEfficiency >= 70 ? 'processing' : 'error'
+            };
+          }
+          return node;
+        })
+      );
+    };
+
+    alignmentService.onAlignmentResult = handleAlignmentResult;
+
+    return () => {
+      alignmentService.onAlignmentResult = null;
+    };
+  }, []);
+
+  // Start alignment detection for the first camera station when component mounts
+  useEffect(() => {
+    const startAlignmentDetection = async () => {
+      const firstCameraStation = nodes.find(node => node.type === 'camera-station' && node.templateId);
+      if (firstCameraStation && availableTemplates.length > 0) {
+        try {
+          await alignmentService.startContinuousDetection(firstCameraStation.templateId!, 'hybrid', 2000);
+        } catch (error) {
+          console.error(`Failed to start alignment detection for ${firstCameraStation.id}:`, error);
+        }
+      }
+    };
+
+    if (availableTemplates.length > 0) {
+      startAlignmentDetection();
+    }
+
+    return () => {
+      alignmentService.stopContinuousDetection();
+    };
+  }, [availableTemplates]);
 
   useEffect(() => {
     if (!isRunning) return;
     const interval = setInterval(() => {
       setNodes(currentNodes =>
         currentNodes.map(node => {
-          const change = Math.floor(Math.random() * 5) - 2;
-          let newStatus = node.status;
-          if (node.status === 'error') {
-            if (Math.random() < 0.2) newStatus = 'active';
-          } else {
-            if (Math.random() < 0.03) newStatus = 'error';
-            else if (Math.random() < 0.5) newStatus = 'processing';
-            else newStatus = 'active';
+          // Only update non-camera stations with random data
+          if (node.type !== 'camera-station') {
+            const change = Math.floor(Math.random() * 5) - 2;
+            let newStatus = node.status;
+            if (node.status === 'error') {
+              if (Math.random() < 0.2) newStatus = 'active';
+            } else {
+              if (Math.random() < 0.03) newStatus = 'error';
+              else if (Math.random() < 0.5) newStatus = 'processing';
+              else newStatus = 'active';
+            }
+            const newEfficiency = Math.min(100, Math.max(85, node.efficiency + (Math.random()*2-1)));
+            const newTemp = Math.min(60, Math.max(20, node.temp + (Math.random()*4-2)));
+            return {
+              ...node, value: Math.max(0, node.value + change), status: newStatus,
+              efficiency: newEfficiency, temp: newTemp,
+              efficiencyHistory: [...node.efficiencyHistory.slice(-14), newEfficiency],
+              tempHistory: [...node.tempHistory.slice(-14), newTemp],
+            };
           }
-          const newEfficiency = Math.min(100, Math.max(85, node.efficiency + (Math.random()*2-1)));
-          const newTemp = Math.min(60, Math.max(20, node.temp + (Math.random()*4-2)));
-          return {
-            ...node, value: Math.max(0, node.value + change), status: newStatus,
-            efficiency: newEfficiency, temp: newTemp,
-            efficiencyHistory: [...node.efficiencyHistory.slice(-14), newEfficiency],
-            tempHistory: [...node.tempHistory.slice(-14), newTemp],
-          };
+          return node;
         })
       );
     }, 2000);
@@ -237,20 +306,43 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
     return { fromX: fromPoint.x, fromY: fromPoint.y, toX: toPoint.x, toY: toPoint.y };
   };
 
-  const selectedNode = useMemo(() => nodes.find(n => n.id === selectedNodeId), [nodes, selectedNodeId]);
+  const selectedNode = useMemo(() => {
+    const node = nodes.find(n => n.id === selectedNodeId);
+    console.log('Selected node:', selectedNodeId, 'Node found:', node);
+    return node;
+  }, [nodes, selectedNodeId]);
+
+  const switchToCameraStation = async (nodeId: string) => {
+    const node = nodes.find(n => n.id === nodeId);
+    if (node?.type === 'camera-station' && node.templateId) {
+      // Stop current detection
+      alignmentService.stopContinuousDetection();
+      
+      // Start detection for the selected camera station
+      try {
+        await alignmentService.startContinuousDetection(node.templateId, 'hybrid', 2000);
+      } catch (error) {
+        console.error(`Failed to start alignment detection for ${node.id}:`, error);
+      }
+    }
+  };
 
   const handleNodeClick = (nodeId: string) => {
     const node = nodes.find(n => n.id === nodeId);
+    console.log('Node clicked:', nodeId, 'Node type:', node?.type);
     
     if (selectedNodeId === nodeId) {
       setSelectedNodeId(null);
+      setShowAlignmentView(false);
     } else {
       setSelectedNodeId(nodeId);
     }
     
-    // Show alignment view for camera stations
-    if (node?.type === 'camera-station' && node.alignmentData) {
+    // Show alignment view for camera stations and switch to that camera
+    if (node?.type === 'camera-station') {
+      console.log('Camera station clicked, showing alignment view');
       setShowAlignmentView(true);
+      switchToCameraStation(nodeId);
     }
   };
 
@@ -411,14 +503,27 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
       </div>
       
       {/* Alignment View Overlay */}
+      {console.log('Rendering overlay check:', { showAlignmentView, selectedNodeId, selectedNodeType: selectedNode?.type })}
       <AnimatePresence>
-        {showAlignmentView && selectedNode?.type === 'camera-station' && selectedNode.alignmentData && (
+        {showAlignmentView && selectedNode?.type === 'camera-station' && (
           <motion.div 
             className="alignment-overlay"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
+            style={{ 
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              background: 'rgba(0, 0, 0, 0.6)',
+              zIndex: 9999,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
           >
             <div className="alignment-overlay-content">
               <div className="alignment-header">
@@ -432,7 +537,12 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
               </div>
               <div className="alignment-preview">
                 <AlignmentView
-                  alignmentData={selectedNode.alignmentData}
+                  alignmentData={selectedNode.alignmentData || {
+                    percentMatch: 0,
+                    masterId: selectedNode.templateId || 'Unknown',
+                    timestamp: new Date().toLocaleTimeString(),
+                    instructions: { moveRight: 0, moveUp: 0, rotateCCW: 0, moveCloser: 0 }
+                  }}
                   isLiveView={true}
                   auditEntries={[]}
                   alerts={[]}
@@ -450,6 +560,26 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
                   onOpenDashboard={() => {}}
                   onBackToGrid={() => setShowAlignmentView(false)}
                   cameraStreamUrl={selectedNode.streamUrl}
+                  useRealAlignment={true}
+                  availableTemplates={availableTemplates}
+                  selectedTemplate={selectedNode.templateId || undefined}
+                  onStartRealAlignment={() => {
+                    if (selectedNode.templateId) {
+                      alignmentService.startContinuousDetection(selectedNode.templateId, 'hybrid', 1000);
+                    }
+                  }}
+                  onStopRealAlignment={() => {
+                    alignmentService.stopContinuousDetection();
+                  }}
+                  onTemplateChange={(templateId) => {
+                    setNodes(currentNodes =>
+                      currentNodes.map(node =>
+                        node.id === selectedNodeId
+                          ? { ...node, templateId }
+                          : node
+                      )
+                    );
+                  }}
                 />
               </div>
             </div>

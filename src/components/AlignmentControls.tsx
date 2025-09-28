@@ -37,11 +37,15 @@ const AlignmentControls: React.FC<AlignmentControlsProps> = ({
             onChange={(e) => onTemplateChange(e.target.value)}
             disabled={useRealAlignment}
           >
-            {availableTemplates.map(template => (
-              <option key={template} value={template}>
-                {template}
-              </option>
-            ))}
+            {availableTemplates.length === 0 ? (
+              <option value="N/A">No templates available</option>
+            ) : (
+              availableTemplates.map(template => (
+                <option key={template} value={template}>
+                  {template}
+                </option>
+              ))
+            )}
           </select>
         </div>
 
@@ -50,7 +54,7 @@ const AlignmentControls: React.FC<AlignmentControlsProps> = ({
             <button
               className="start-alignment-btn"
               onClick={onStartRealAlignment}
-              disabled={!selectedTemplate || availableTemplates.length === 0}
+              disabled={!selectedTemplate || selectedTemplate === 'N/A' || availableTemplates.length === 0}
             >
               Start Real-Time Detection
             </button>

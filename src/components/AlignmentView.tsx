@@ -75,6 +75,7 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
   onTemplateChange
 }) => {
   const getMatchStatus = (percent: number) => {
+    if (percent === 0 && alignmentData.masterId === 'N/A') return 'unknown'
     if (percent >= 90) return 'aligned'
     if (percent >= 70) return 'acceptable'
     return 'misaligned'

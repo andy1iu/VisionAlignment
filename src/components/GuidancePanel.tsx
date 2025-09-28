@@ -23,6 +23,10 @@ interface GuidancePanelProps {
 }
 
 const GuidancePanel: React.FC<GuidancePanelProps> = ({ instructions }) => {
+  // Check if all instructions are zero
+  const allZero = instructions.moveRight === 0 && instructions.moveUp === 0 && 
+                  instructions.rotateCCW === 0 && instructions.moveCloser === 0
+  
   const instructionItems = [
     {
       id: 'right',
@@ -81,8 +85,12 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({ instructions }) => {
             <div className="instruction-content">
               <div className="instruction-label">{item.label}</div>
               <div className="instruction-value">
-                <span className="value-number">{item.value}</span>
-                <span className="value-unit">{item.unit}</span>
+                <span className="value-number">
+                  {allZero ? 'N/A' : item.value}
+                </span>
+                <span className="value-unit">
+                  {allZero ? '' : item.unit}
+                </span>
               </div>
             </div>
 

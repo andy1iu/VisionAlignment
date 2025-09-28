@@ -101,14 +101,14 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
 
   // Alignment data for the selected camera
   const [alignmentData] = useState({
-    percentMatch: 68,
-    masterId: 'A103',
-    timestamp: '14:32:17',
+    percentMatch: 0,
+    masterId: 'N/A',
+    timestamp: 'N/A',
     instructions: {
-      moveRight: 3.2,
-      moveUp: 1.1,
-      rotateCCW: 2.7,
-      moveCloser: 12
+      moveRight: 0,
+      moveUp: 0,
+      rotateCCW: 0,
+      moveCloser: 0
     }
   })
 

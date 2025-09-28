@@ -22,16 +22,17 @@ interface AlignmentData {
 
 function App() {
   const [alignmentData, setAlignmentData] = useState<AlignmentData>({
-    percentMatch: 68,
-    masterId: 'A103',
-    timestamp: '14:32:17',
+    percentMatch: 0,
+    masterId: 'N/A',
+    timestamp: 'N/A',
     instructions: {
-      moveRight: 3.2,
-      moveUp: 1.1,
-      rotateCCW: 2.7,
-      moveCloser: 12
+      moveRight: 0,
+      moveUp: 0,
+      rotateCCW: 0,
+      moveCloser: 0
     }
   })
+
 
   const [isLiveView, setIsLiveView] = useState(true)
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([])
@@ -41,7 +42,7 @@ function App() {
   const [currentView, setCurrentView] = useState<'alignment' | 'dashboard'>('dashboard')
   const [useRealAlignment, setUseRealAlignment] = useState(false)
   const [availableTemplates, setAvailableTemplates] = useState<string[]>([])
-  const [selectedTemplate, setSelectedTemplate] = useState<string>('A103')
+  const [selectedTemplate, setSelectedTemplate] = useState<string>('N/A')
 
   // Subscribe to audit and alert services
   useEffect(() => {
@@ -63,6 +64,11 @@ function App() {
       const templates = await alignmentService.getTemplates()
       setAvailableTemplates(templates)
       
+      // Set first template as selected if available
+      if (templates.length > 0 && selectedTemplate === 'N/A') {
+        setSelectedTemplate(templates[0])
+      }
+      
       // Set up alignment result callback
       alignmentService.onAlignmentResult = (result: AlignmentResult) => {
         const uiData = alignmentService.convertToUIFormat(result)
@@ -78,45 +84,12 @@ function App() {
     }
     
     loadTemplates()
-  }, [currentUser])
+  }, [currentUser, selectedTemplate])
 
-  // Simulate real-time updates (fallback when real alignment is disabled)
-  useEffect(() => {
-    if (useRealAlignment) return // Skip simulation when using real alignment
-    
-    const interval = setInterval(() => {
-      const newPercentMatch = Math.max(0, Math.min(100, alignmentData.percentMatch + (Math.random() - 0.5) * 2))
-      
-      setAlignmentData(prev => ({
-        ...prev,
-        percentMatch: newPercentMatch,
-        timestamp: new Date().toLocaleTimeString('en-US', { 
-          hour12: false, 
-          hour: '2-digit', 
-          minute: '2-digit', 
-          second: '2-digit' 
-        })
-      }))
-
-      // Log alignment updates and create alerts based on match percentage
-      if (newPercentMatch >= 90) {
-        auditService.logAlignmentAction(currentUser, 'Alignment Update', `Alignment quality: ${newPercentMatch.toFixed(1)}% (Excellent)`, 'success')
-      } else if (newPercentMatch >= 70) {
-        auditService.logAlignmentAction(currentUser, 'Alignment Update', `Alignment quality: ${newPercentMatch.toFixed(1)}% (Acceptable)`, 'warning')
-      } else {
-        auditService.logAlignmentAction(currentUser, 'Alignment Update', `Alignment quality: ${newPercentMatch.toFixed(1)}% (Poor)`, 'error')
-        
-        // Create alert for poor alignment
-        if (newPercentMatch < 50) {
-          alertService.createAlignmentErrorAlert(`Alignment quality critically low at ${newPercentMatch.toFixed(1)}%`)
-        } else if (newPercentMatch < 70) {
-          alertService.createAlignmentWarningAlert(newPercentMatch)
-        }
-      }
-    }, 1000)
-
-    return () => clearInterval(interval)
-  }, [alignmentData.percentMatch, currentUser, useRealAlignment])
+  // Disable simulation - only use real alignment
+  // useEffect(() => {
+  //   // Simulation disabled - only real alignment data
+  // }, [])
 
 
   // Handler functions

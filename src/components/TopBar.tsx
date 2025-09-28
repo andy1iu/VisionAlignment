@@ -7,7 +7,7 @@ interface TopBarProps {
   percentMatch: number
   masterId: string
   timestamp: string
-  status: 'aligned' | 'acceptable' | 'misaligned'
+  status: 'aligned' | 'acceptable' | 'misaligned' | 'unknown'
   onOpenDashboard?: () => void
   onBackToGrid?: () => void
 }
@@ -18,6 +18,7 @@ const TopBar: React.FC<TopBarProps> = ({ percentMatch, masterId, timestamp, stat
       case 'aligned': return '#137333'
       case 'acceptable': return '#ea8600'
       case 'misaligned': return '#d93025'
+      case 'unknown': return '#5f6368'
       default: return '#5f6368'
     }
   }
@@ -27,6 +28,7 @@ const TopBar: React.FC<TopBarProps> = ({ percentMatch, masterId, timestamp, stat
       case 'aligned': return 'Aligned'
       case 'acceptable': return 'Acceptable'
       case 'misaligned': return 'Misaligned'
+      case 'unknown': return 'N/A'
       default: return 'Unknown'
     }
   }
