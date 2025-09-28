@@ -203,15 +203,25 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
   // Set up alignment service callback for real-time updates
   useEffect(() => {
     const handleAlignmentResult = (result: any) => {
-      setNodes(currentNodes =>
-        currentNodes.map(node => {
+      console.log('=== ALIGNMENT CALLBACK TRIGGERED ===');
+      console.log('Raw result:', result);
+      console.log('Current template ID:', alignmentService.getCurrentTemplateId());
+      
+      setNodes(currentNodes => {
+        console.log('Current nodes:', currentNodes.map(n => ({ id: n.id, templateId: n.templateId })));
+        
+        return currentNodes.map(node => {
           // Update the node that matches the current template ID
           if (node.templateId === alignmentService.getCurrentTemplateId()) {
+            console.log('MATCH FOUND for node:', node.id, 'with template:', node.templateId);
+            
             const alignmentData = alignmentService.convertToUIFormat(result);
+            console.log('Converted alignment data:', alignmentData);
+            
             const newValue = Math.round(alignmentData.percentMatch);
             const newEfficiency = alignmentData.percentMatch;
             
-            return {
+            const updatedNode = {
               ...node,
               value: newValue,
               efficiency: newEfficiency,
@@ -219,10 +229,13 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
               efficiencyHistory: [...node.efficiencyHistory.slice(-14), newEfficiency],
               status: newEfficiency >= 90 ? 'active' : newEfficiency >= 70 ? 'processing' : 'error'
             };
+            
+            console.log('Updated node:', updatedNode);
+            return updatedNode;
           }
           return node;
-        })
-      );
+        });
+      });
     };
 
     alignmentService.onAlignmentResult = handleAlignmentResult;
