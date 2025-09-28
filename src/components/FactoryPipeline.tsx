@@ -654,6 +654,13 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
                       )
                     );
                   }}
+                  onTemplateCaptured={(templateId) => {
+                    console.log(`Template ${templateId} captured successfully`);
+                    // Reload templates to update the list
+                    alignmentService.getTemplates().then(templates => {
+                      setAvailableTemplates(templates);
+                    });
+                  }}
                 />
               </div>
             </div>

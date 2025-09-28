@@ -45,6 +45,7 @@ interface AlignmentViewProps {
   onStartRealAlignment?: () => void
   onStopRealAlignment?: () => void
   onTemplateChange?: (templateId: string) => void
+  onTemplateCaptured?: (templateId: string) => void
 }
 
 const AlignmentView: React.FC<AlignmentViewProps> = ({
@@ -72,7 +73,8 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
   selectedTemplate,
   onStartRealAlignment,
   onStopRealAlignment,
-  onTemplateChange
+  onTemplateChange,
+  onTemplateCaptured
 }) => {
   const getMatchStatus = (percent: number) => {
     if (percent === 0 && alignmentData.masterId === 'N/A') return 'unknown'
@@ -102,6 +104,8 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
             morphValue={0}
             percentMatch={alignmentData.percentMatch}
             streamUrl={cameraStreamUrl}
+            templateId={selectedTemplate}
+            onTemplateCaptured={onTemplateCaptured}
           />
         </div>
         
@@ -114,9 +118,9 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
       {(onStartRealAlignment && onStopRealAlignment && onTemplateChange) && (
         <div className="alignment-controls-container">
           <AlignmentControls
-            useRealAlignment={useRealAlignment}
-            availableTemplates={availableTemplates}
-            selectedTemplate={selectedTemplate}
+            useRealAlignment={useRealAlignment || false}
+            availableTemplates={availableTemplates || []}
+            selectedTemplate={selectedTemplate || ''}
             onStartRealAlignment={onStartRealAlignment}
             onStopRealAlignment={onStopRealAlignment}
             onTemplateChange={onTemplateChange}

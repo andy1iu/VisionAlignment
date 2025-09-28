@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Camera, Eye, RotateCcw } from 'lucide-react'
 import { baslerCameraService, CameraConfig, CameraFrame } from '../services/cameraService'
+import { alignmentService } from '../services/alignmentService'
 import './CameraPanel.css'
 
 interface CameraPanelProps {
@@ -10,6 +11,8 @@ interface CameraPanelProps {
   morphValue: number
   percentMatch: number
   streamUrl?: string
+  templateId?: string
+  onTemplateCaptured?: (templateId: string) => void
 }
 
 const CameraPanel: React.FC<CameraPanelProps> = ({ 
@@ -17,11 +20,14 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   onToggleView: _unusedToggle, 
   morphValue, 
   percentMatch,
-  streamUrl
+  streamUrl,
+  templateId,
+  onTemplateCaptured
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [isCameraConnected, setIsCameraConnected] = useState(false)
   const [isCapturing, setIsCapturing] = useState(false)
+  const [isCapturingTemplate, setIsCapturingTemplate] = useState(false)
   const [cameraSettings] = useState<CameraConfig>({
     width: 1280,
     height: 720,
@@ -107,7 +113,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     }
   }
 
-  const captureSnapshot = () => {
+  const captureSnapshot = async () => {
     if (!canvasRef.current || !isCapturing) {
       return
     }
@@ -119,6 +125,34 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         baslerCameraService.setMasterSnapshot(streamUrl, dataUrl)
       }
       setShowSnapshot(true)
+
+      // If we have a templateId, save it as a template to the backend
+      if (templateId) {
+        setIsCapturingTemplate(true)
+        try {
+          // Convert data URL to base64 (remove data:image/png;base64, prefix)
+          const base64Data = dataUrl.split(',')[1]
+          
+          const success = await alignmentService.addTemplate(templateId, base64Data, {
+            description: `Master template for ${templateId}`,
+            created_at: new Date().toISOString(),
+            source: 'camera_capture'
+          })
+          
+          if (success) {
+            console.log(`Template ${templateId} saved to backend successfully`)
+            if (onTemplateCaptured) {
+              onTemplateCaptured(templateId)
+            }
+          } else {
+            console.error(`Failed to save template ${templateId} to backend`)
+          }
+        } catch (error) {
+          console.error('Failed to save template to backend:', error)
+        } finally {
+          setIsCapturingTemplate(false)
+        }
+      }
     } catch (error) {
       console.error('Failed to capture snapshot:', error)
     }
@@ -162,10 +196,15 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
             <button
               className="snapshot-button"
               onClick={captureSnapshot}
-              disabled={!isCapturing}
+              disabled={!isCapturing || isCapturingTemplate}
             >
               <Camera size={16} />
-              <span>Capture Master</span>
+              <span>
+                {isCapturingTemplate 
+                  ? (templateId ? `Saving ${templateId}...` : 'Saving Template...') 
+                  : 'Capture Master'
+                }
+              </span>
             </button>
           </div>
         </div>
