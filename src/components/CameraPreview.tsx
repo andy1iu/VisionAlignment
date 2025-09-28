@@ -4,20 +4,34 @@ import { baslerCameraService, CameraConfig, CameraFrame } from '../services/came
 interface CameraPreviewProps {
   streamUrl?: string
   config: CameraConfig
+  onStatusChange?: (hasFeed: boolean) => void
 }
 
-const CameraPreview: React.FC<CameraPreviewProps> = ({ streamUrl, config }) => {
+const CameraPreview: React.FC<CameraPreviewProps> = ({ streamUrl, config, onStatusChange }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [hasFeed, setHasFeed] = useState(false)
+  const feedRef = useRef(false)
 
   useEffect(() => {
     if (!streamUrl) {
       setHasFeed(false)
+      feedRef.current = false
+      onStatusChange?.(false)
       return
     }
 
     let isMounted = true
     let unsubscribe: (() => void) | null = null
+
+    const resetState = () => {
+      if (feedRef.current) {
+        feedRef.current = false
+        onStatusChange?.(false)
+      }
+      setHasFeed(false)
+    }
+
+    resetState()
 
     const handleFrame = (frame: CameraFrame) => {
       const canvas = canvasRef.current
@@ -34,8 +48,10 @@ const CameraPreview: React.FC<CameraPreviewProps> = ({ streamUrl, config }) => {
       canvas.height = frame.height
       ctx.putImageData(frame.data, 0, 0)
 
-      if (!hasFeed && isMounted) {
+      if (!feedRef.current && isMounted) {
+        feedRef.current = true
         setHasFeed(true)
+        onStatusChange?.(true)
       }
     }
 
@@ -46,7 +62,7 @@ const CameraPreview: React.FC<CameraPreviewProps> = ({ streamUrl, config }) => {
       }
 
       if (!success) {
-        setHasFeed(false)
+        resetState()
         return
       }
 
@@ -54,7 +70,7 @@ const CameraPreview: React.FC<CameraPreviewProps> = ({ streamUrl, config }) => {
         unsubscribe = await baslerCameraService.subscribe(handleFrame)
       } catch (error) {
         console.error('Failed to subscribe to camera preview:', error)
-        setHasFeed(false)
+        resetState()
       }
     }
 
@@ -65,13 +81,19 @@ const CameraPreview: React.FC<CameraPreviewProps> = ({ streamUrl, config }) => {
       if (unsubscribe) {
         unsubscribe()
       }
-      setHasFeed(false)
+      resetState()
     }
-  }, [streamUrl, config, hasFeed])
+  }, [streamUrl, config, onStatusChange])
 
   return (
     <div className={`preview-wrapper ${hasFeed ? 'has-feed' : ''}`}>
       <canvas ref={canvasRef} className="camera-preview-canvas" />
+      {hasFeed && (
+        <div className="live-indicator">
+          <div className="pulse-dot" />
+          <span>LIVE</span>
+        </div>
+      )}
       {!hasFeed && (
         <div className="preview-placeholder">
           <div className="placeholder-icon">📷</div>

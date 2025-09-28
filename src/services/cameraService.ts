@@ -44,12 +44,14 @@ class BaslerCameraService {
   private canvas: HTMLCanvasElement | null = null;
   private context: CanvasRenderingContext2D | null = null;
   private isCapturing = false;
-  private frameCallback: ((frame: CameraFrame) => void) | null = null;
   private websocket: WebSocket | null = null;
   private status: CameraStatus = {
     connected: false,
     capturing: false
   };
+  private callbacks = new Set<(frame: CameraFrame) => void>();
+  private currentStreamUrl?: string;
+  private masterSnapshots = new Map<string, string>();
 
   constructor() {
     this.setupCanvas();
@@ -62,6 +64,14 @@ class BaslerCameraService {
 
   async initialize(config: CameraConfig = {}): Promise<boolean> {
     try {
+      const requestedStream = config.streamUrl;
+
+      if (requestedStream && requestedStream === this.currentStreamUrl && this.status.connected) {
+        return true;
+      }
+
+      await this.dispose();
+
       // Initialize camera via backend API
       const response = await fetch(`${BACKEND_URL}/camera/initialize`, {
         method: 'POST',
@@ -81,6 +91,7 @@ class BaslerCameraService {
 
       const result = await response.json();
       this.status = result.status;
+      this.currentStreamUrl = config.streamUrl;
       
       if (result.success) {
         console.log('Basler camera initialized:', this.status.deviceInfo);
@@ -100,9 +111,8 @@ class BaslerCameraService {
     return this.initialize({ ...config, streamUrl })
   }
 
-  async startCapture(callback: (frame: CameraFrame) => void): Promise<boolean> {
+  private async beginCapture(): Promise<boolean> {
     try {
-      // Start camera capturing via backend
       const response = await fetch(`${BACKEND_URL}/camera/start`, {
         method: 'POST'
       });
@@ -112,12 +122,13 @@ class BaslerCameraService {
         throw new Error('Failed to start camera');
       }
 
-      this.frameCallback = callback;
       this.isCapturing = true;
-
-      // Connect to WebSocket for real-time streaming
+      this.status = {
+        ...this.status,
+        connected: true,
+        capturing: true
+      };
       this.connectWebSocket();
-      
       return true;
     } catch (error) {
       console.error('Failed to start capture:', error);
@@ -132,7 +143,7 @@ class BaslerCameraService {
       this.websocket.onmessage = (event) => {
         const data = JSON.parse(event.data);
         
-        if (data.type === 'frame' && this.frameCallback) {
+        if (data.type === 'frame') {
           this.processFrame(data);
         } else if (data.type === 'error') {
           console.error('Camera stream error:', data.message);
@@ -153,7 +164,7 @@ class BaslerCameraService {
   }
 
   private processFrame(frameData: any) {
-    if (!this.canvas || !this.context || !this.frameCallback) {
+    if (!this.canvas || !this.context || this.callbacks.size === 0) {
       return;
     }
 
@@ -179,8 +190,13 @@ class BaslerCameraService {
           height: frameData.height
         };
 
-        // Call the callback
-        this.frameCallback!(frame);
+        this.callbacks.forEach(cb => cb(frame));
+        if (!this.status.connected) {
+          this.status = {
+            ...this.status,
+            connected: true
+          }
+        }
       };
       
       img.src = `data:image/jpeg;base64,${frameData.data}`;
@@ -189,7 +205,7 @@ class BaslerCameraService {
     }
   }
 
-  async stopCapture(): Promise<boolean> {
+  private async endCapture(): Promise<boolean> {
     try {
       // Stop camera capturing via backend
       const response = await fetch(`${BACKEND_URL}/camera/stop`, {
@@ -199,7 +215,10 @@ class BaslerCameraService {
       const result = await response.json();
       
       this.isCapturing = false;
-      this.frameCallback = null;
+      this.status = {
+        ...this.status,
+        capturing: false
+      };
 
       // Close WebSocket connection
       if (this.websocket) {
@@ -211,6 +230,25 @@ class BaslerCameraService {
     } catch (error) {
       console.error('Failed to stop capture:', error);
       return false;
+    }
+  }
+
+  async subscribe(callback: (frame: CameraFrame) => void): Promise<() => void> {
+    this.callbacks.add(callback)
+
+    if (!this.isCapturing) {
+      const started = await this.beginCapture()
+      if (!started) {
+        this.callbacks.delete(callback)
+        throw new Error('Failed to start camera stream')
+      }
+    }
+
+    return () => {
+      this.callbacks.delete(callback)
+      if (this.callbacks.size === 0) {
+        this.endCapture()
+      }
     }
   }
 
@@ -278,12 +316,25 @@ class BaslerCameraService {
   }
 
   async dispose(): Promise<void> {
-    await this.stopCapture();
-    
+    this.callbacks.clear();
+    if (this.isCapturing) {
+      await this.endCapture();
+    }
+
     if (this.websocket) {
       this.websocket.close();
       this.websocket = null;
     }
+
+    this.currentStreamUrl = undefined;
+  }
+
+  setMasterSnapshot(streamUrl: string, dataUrl: string) {
+    this.masterSnapshots.set(streamUrl, dataUrl)
+  }
+
+  getMasterSnapshot(streamUrl: string): string | null {
+    return this.masterSnapshots.get(streamUrl) ?? null
   }
 }
 

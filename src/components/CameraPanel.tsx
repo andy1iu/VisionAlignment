@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Camera, Eye, EyeOff, RotateCcw } from 'lucide-react'
+import { Camera, Eye, RotateCcw } from 'lucide-react'
 import { baslerCameraService, CameraConfig, CameraFrame } from '../services/cameraService'
 import './CameraPanel.css'
 
@@ -14,7 +14,7 @@ interface CameraPanelProps {
 
 const CameraPanel: React.FC<CameraPanelProps> = ({ 
   isLiveView, 
-  onToggleView, 
+  onToggleView: _unusedToggle, 
   morphValue, 
   percentMatch,
   streamUrl
@@ -27,6 +27,19 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     height: 720,
     fps: 30
   })
+  const [snapshot, setSnapshot] = useState<string | null>(null)
+  const [showSnapshot, setShowSnapshot] = useState(false)
+
+  useEffect(() => {
+    if (!streamUrl) {
+      setSnapshot(null)
+      setShowSnapshot(false)
+      return
+    }
+
+    const existing = baslerCameraService.getMasterSnapshot(streamUrl)
+    setSnapshot(existing)
+  }, [streamUrl])
 
   const getMatchColor = (percent: number) => {
     if (percent >= 90) return '#137333'
@@ -37,6 +50,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   // Initialize camera on component mount and auto-start capture
   useEffect(() => {
     let isMounted = true
+    let unsubscribe: (() => void) | null = null
 
     const initializeCamera = async () => {
       const success = streamUrl
@@ -49,10 +63,20 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
 
       setIsCameraConnected(success)
 
-      if (success) {
-        const started = await baslerCameraService.startCapture(handleFrameCapture)
+      if (!success) {
+        setIsCapturing(false)
+        return
+      }
+
+      try {
+        unsubscribe = await baslerCameraService.subscribe(handleFrameCapture)
         if (isMounted) {
-          setIsCapturing(started)
+          setIsCapturing(true)
+        }
+      } catch (error) {
+        console.error('Failed to subscribe to camera stream:', error)
+        if (isMounted) {
+          setIsCapturing(false)
         }
       }
     }
@@ -61,7 +85,10 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
 
     return () => {
       isMounted = false
-      baslerCameraService.dispose()
+      if (unsubscribe) {
+        unsubscribe()
+      }
+      setIsCapturing(false)
     }
   }, [streamUrl])
 
@@ -79,6 +106,35 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     }
   }
 
+  const captureSnapshot = () => {
+    if (!canvasRef.current || !isCapturing) {
+      return
+    }
+
+    try {
+      const dataUrl = canvasRef.current.toDataURL('image/png')
+      setSnapshot(dataUrl)
+      if (streamUrl) {
+        baslerCameraService.setMasterSnapshot(streamUrl, dataUrl)
+      }
+      setShowSnapshot(true)
+    } catch (error) {
+      console.error('Failed to capture snapshot:', error)
+    }
+  }
+
+  const openSnapshot = () => {
+    if (!streamUrl) {
+      return
+    }
+
+    const latest = baslerCameraService.getMasterSnapshot(streamUrl)
+    if (latest) {
+      setSnapshot(latest)
+      setShowSnapshot(true)
+    }
+  }
+
   return (
     <div className="camera-panel">
       <div className="camera-header">
@@ -93,14 +149,24 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
           >
             {Math.round(percentMatch)}% Match
           </div>
-          <button 
-            className="toggle-button"
-            onClick={onToggleView}
-            aria-label={isLiveView ? 'Switch to Preview' : 'Switch to Live'}
-          >
-            {isLiveView ? <Eye size={18} /> : <EyeOff size={18} />}
-            <span>{isLiveView ? 'Live' : 'Preview'}</span>
-          </button>
+          <div className="snapshot-controls">
+            <button
+              className="snapshot-button secondary"
+              onClick={openSnapshot}
+              disabled={!snapshot}
+            >
+              <Eye size={16} />
+              <span>View Master</span>
+            </button>
+            <button
+              className="snapshot-button"
+              onClick={captureSnapshot}
+              disabled={!isCapturing}
+            >
+              <Camera size={16} />
+              <span>Capture Master</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -183,6 +249,17 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
           </span>
         </div>
       </div>
+
+      {showSnapshot && snapshot && (
+        <div className="snapshot-modal" role="dialog" aria-label="Captured master image">
+          <div className="snapshot-modal__content">
+            <button className="snapshot-modal__close" onClick={() => setShowSnapshot(false)} aria-label="Close master image">
+              ×
+            </button>
+            <img src={snapshot} alt="Captured master frame" />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

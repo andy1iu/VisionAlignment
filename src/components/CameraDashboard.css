@@ -390,6 +390,10 @@
   margin: 0 2px 2px 2px;
 }
 
+.camera-preview.has-feed {
+  background: #000;
+}
+
 .camera-preview::before {
   content: '';
   position: absolute;
@@ -399,6 +403,10 @@
   bottom: 0;
   background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.3) 0%, transparent 50%);
   pointer-events: none;
+}
+
+.camera-preview.has-feed::before {
+  opacity: 0;
 }
 
 .live-feed {
@@ -452,6 +460,27 @@
 .placeholder-icon {
   font-size: 48px;
   opacity: 0.6;
+}
+
+.preview-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.camera-preview-canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.preview-wrapper:not(.has-feed) .camera-preview-canvas {
+  opacity: 0;
+}
+
+.preview-wrapper.has-feed .preview-placeholder {
+  display: none;
 }
 
 .camera-controls {

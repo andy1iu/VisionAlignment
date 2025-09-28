@@ -1,17 +1,19 @@
-import React, { useState } from 'react'
+import React, { useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { 
   Grid3X3, 
   List, 
   Settings, 
+  Eye,
   Maximize2,
   Minimize2,
   ArrowLeft,
   RefreshCw
 } from 'lucide-react'
-import { CameraConfig, CameraFrame } from '../services/cameraService'
+import { CameraConfig, CameraFrame, baslerCameraService } from '../services/cameraService'
 import { STREAM_URLS } from '../config/streamUrls'
 import AlignmentView from './AlignmentView'
+import CameraPreview from './CameraPreview'
 import './CameraDashboard.css'
 
 export interface CameraView {
@@ -114,6 +116,26 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
   const [auditEntries, setAuditEntries] = useState([])
   const [alerts] = useState([])
   const [showSMSSettings, setShowSMSSettings] = useState(false)
+  const [snapshotModal, setSnapshotModal] = useState<{ title: string; image: string } | null>(null)
+
+  const handlePreviewStatusChange = useCallback((cameraId: string, hasFeed: boolean) => {
+    setCameras(prev => prev.map(camera => {
+      if (camera.id !== cameraId) {
+        return camera
+      }
+
+      const nextStatus = hasFeed ? 'connected' : 'disconnected'
+      if (camera.status === nextStatus && camera.isActive === hasFeed) {
+        return camera
+      }
+
+      return {
+        ...camera,
+        status: nextStatus,
+        isActive: hasFeed
+      }
+    }))
+  }, [])
 
 
   const handleCameraSelect = (cameraId: string) => {
@@ -222,8 +244,9 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
 
   // If no camera is selected, render the camera dashboard
   return (
-    <div className={`camera-dashboard ${isFullscreen ? 'fullscreen' : ''}`}>
-      <div className="dashboard-header">
+    <>
+      <div className={`camera-dashboard ${isFullscreen ? 'fullscreen' : ''}`}>
+        <div className="dashboard-header">
         <div className="dashboard-title">
           <button className="back-button" onClick={onBackToMain}>
             <ArrowLeft size={20} />
@@ -283,7 +306,10 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.3 }}
           >
-            {cameras.map((camera, index) => (
+            {cameras.map((camera, index) => {
+              const masterSnapshot = camera.streamUrl ? baslerCameraService.getMasterSnapshot(camera.streamUrl) : null
+
+              return (
               <motion.div
                 key={camera.id}
                 className={`camera-card ${camera.isActive ? 'active' : ''} ${selectedCamera === camera.id ? 'selected' : ''}`}
@@ -306,14 +332,13 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
                   </div>
                 </div>
 
-                <div className="camera-preview">
-                  {camera.isActive ? (
-                    <div className="live-feed">
-                      <div className="live-indicator">
-                        <div className="pulse-dot" />
-                        <span>LIVE</span>
-                      </div>
-                    </div>
+                <div className={`camera-preview ${camera.isActive ? 'has-feed' : ''}`}>
+                  {camera.streamUrl ? (
+                    <CameraPreview
+                      streamUrl={camera.streamUrl}
+                      config={camera.config}
+                      onStatusChange={(hasFeed) => handlePreviewStatusChange(camera.id, hasFeed)}
+                    />
                   ) : (
                     <div className="preview-placeholder">
                       <div className="placeholder-icon">📷</div>
@@ -334,6 +359,22 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
                     <Settings size={16} />
                     Settings
                   </button>
+                  <button
+                    className="control-button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      if (!camera.streamUrl) {
+                        return
+                      }
+                      if (masterSnapshot) {
+                        setSnapshotModal({ title: `${camera.name} – Master`, image: masterSnapshot })
+                      }
+                    }}
+                    disabled={!masterSnapshot}
+                  >
+                    <Eye size={16} />
+                    View Master
+                  </button>
                 </div>
 
                 <div className="camera-details">
@@ -347,11 +388,29 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
                   </div>
                 </div>
               </motion.div>
-            ))}
+              )
+            })}
           </motion.div>
         </AnimatePresence>
       </div>
-    </div>
+      </div>
+
+      {snapshotModal && (
+        <div className="snapshot-modal" role="dialog" aria-label={`${snapshotModal.title} master image`}>
+          <div className="snapshot-modal__content">
+            <button
+              className="snapshot-modal__close"
+              onClick={() => setSnapshotModal(null)}
+              aria-label="Close master image"
+            >
+              ×
+            </button>
+            <h3>{snapshotModal.title}</h3>
+            <img src={snapshotModal.image} alt={snapshotModal.title} />
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 
