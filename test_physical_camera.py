@@ -31,17 +31,25 @@ def test_camera_detection(pylon):
         # For Linux GigE cameras, we need to configure network settings
         print("Configuring network settings for GigE cameras...")
         
-        # Create a device info filter for GigE cameras
-        device_filter = pylon.DeviceInfoFilter()
-        device_filter.DeviceClass = pylon.DeviceClass_GigE
+        # Enumerate all devices first
+        devices = tl_factory.EnumerateDevices()
         
-        # Enumerate GigE devices specifically
-        devices = tl_factory.EnumerateDevices(device_filter)
+        # Filter for GigE devices manually
+        gige_devices = []
+        for device in devices:
+            try:
+                if device.GetDeviceClass() == pylon.DeviceClass_GigE:
+                    gige_devices.append(device)
+            except:
+                # If GetDeviceClass() is not available, assume it might be GigE
+                gige_devices.append(device)
         
-        # If no GigE devices found, try all devices
-        if not devices:
+        if gige_devices:
+            print(f"Found {len(gige_devices)} GigE camera(s)")
+            devices = gige_devices
+        else:
             print("No GigE cameras found, checking all device types...")
-            devices = tl_factory.EnumerateDevices()
+            # Use all devices if no GigE devices found
         
         if not devices:
             print("✗ No Basler cameras found")
@@ -70,14 +78,22 @@ def test_camera_detection(pylon):
             print(f"  Device Class: {device.GetDeviceClass()}")
             
             # For GigE cameras, show network information
-            if device.GetDeviceClass() == pylon.DeviceClass_GigE:
-                try:
-                    print(f"  IP Address: {device.GetIpAddress()}")
-                    print(f"  Subnet Mask: {device.GetSubnetMask()}")
-                    print(f"  Gateway: {device.GetDefaultGateway()}")
-                    print(f"  MAC Address: {device.GetMacAddress()}")
-                except:
-                    print("  Network info: Not available")
+            try:
+                if device.GetDeviceClass() == pylon.DeviceClass_GigE:
+                    try:
+                        if hasattr(device, 'GetIpAddress'):
+                            print(f"  IP Address: {device.GetIpAddress()}")
+                        if hasattr(device, 'GetSubnetMask'):
+                            print(f"  Subnet Mask: {device.GetSubnetMask()}")
+                        if hasattr(device, 'GetDefaultGateway'):
+                            print(f"  Gateway: {device.GetDefaultGateway()}")
+                        if hasattr(device, 'GetMacAddress'):
+                            print(f"  MAC Address: {device.GetMacAddress()}")
+                    except:
+                        print("  Network info: Not available")
+            except:
+                # If GetDeviceClass() is not available, skip network info
+                pass
         
         return True
         
@@ -92,8 +108,13 @@ def test_camera_detection(pylon):
 def configure_gige_camera_network(pylon, device):
     """Configure GigE camera network settings for Linux"""
     try:
-        if device.GetDeviceClass() != pylon.DeviceClass_GigE:
-            return True  # Not a GigE camera, skip network configuration
+        # Check if this is a GigE camera
+        try:
+            if device.GetDeviceClass() != pylon.DeviceClass_GigE:
+                return True  # Not a GigE camera, skip network configuration
+        except:
+            # If GetDeviceClass() is not available, assume it might be GigE
+            pass
         
         print("Configuring GigE camera network settings...")
         
@@ -101,25 +122,34 @@ def configure_gige_camera_network(pylon, device):
         camera = pylon.InstantCamera(pylon.TlFactory.GetInstance().CreateDevice(device))
         camera.Open()
         
-        # Configure network settings
+        # Configure network settings - these might not be available in all PyPylon versions
         try:
-            # Set IP address
-            camera.DeviceInfo.SetIpAddress("169.254.1.10")
-            print("✓ Set IP address to 169.254.1.10")
+            # Try to set IP address
+            if hasattr(camera.DeviceInfo, 'SetIpAddress'):
+                camera.DeviceInfo.SetIpAddress("169.254.1.10")
+                print("✓ Set IP address to 169.254.1.10")
+            else:
+                print("⚠ IP address setting not available in this PyPylon version")
         except Exception as e:
             print(f"⚠ Could not set IP address: {e}")
         
         try:
-            # Set subnet mask
-            camera.DeviceInfo.SetSubnetMask("255.255.0.0")
-            print("✓ Set subnet mask to 255.255.0.0")
+            # Try to set subnet mask
+            if hasattr(camera.DeviceInfo, 'SetSubnetMask'):
+                camera.DeviceInfo.SetSubnetMask("255.255.0.0")
+                print("✓ Set subnet mask to 255.255.0.0")
+            else:
+                print("⚠ Subnet mask setting not available in this PyPylon version")
         except Exception as e:
             print(f"⚠ Could not set subnet mask: {e}")
         
         try:
-            # Set default gateway
-            camera.DeviceInfo.SetDefaultGateway("35.0.16.1")
-            print("✓ Set default gateway to 35.0.16.1")
+            # Try to set default gateway
+            if hasattr(camera.DeviceInfo, 'SetDefaultGateway'):
+                camera.DeviceInfo.SetDefaultGateway("35.0.16.1")
+                print("✓ Set default gateway to 35.0.16.1")
+            else:
+                print("⚠ Default gateway setting not available in this PyPylon version")
         except Exception as e:
             print(f"⚠ Could not set default gateway: {e}")
         
@@ -128,6 +158,7 @@ def configure_gige_camera_network(pylon, device):
         
     except Exception as e:
         print(f"⚠ Error configuring network settings: {e}")
+        print("Note: Network configuration may need to be done manually using pylonipconf")
         return False
 
 def test_camera_connection(pylon):
@@ -165,13 +196,20 @@ def test_camera_connection(pylon):
         print(f"  Firmware: {camera.DeviceInfo.GetFirmwareVersion()}")
         
         # For GigE cameras, show network info
-        if camera.DeviceInfo.GetDeviceClass() == pylon.DeviceClass_GigE:
-            try:
-                print(f"  IP Address: {camera.DeviceInfo.GetIpAddress()}")
-                print(f"  Subnet Mask: {camera.DeviceInfo.GetSubnetMask()}")
-                print(f"  Gateway: {camera.DeviceInfo.GetDefaultGateway()}")
-            except:
-                print("  Network info: Not available")
+        try:
+            if camera.DeviceInfo.GetDeviceClass() == pylon.DeviceClass_GigE:
+                try:
+                    if hasattr(camera.DeviceInfo, 'GetIpAddress'):
+                        print(f"  IP Address: {camera.DeviceInfo.GetIpAddress()}")
+                    if hasattr(camera.DeviceInfo, 'GetSubnetMask'):
+                        print(f"  Subnet Mask: {camera.DeviceInfo.GetSubnetMask()}")
+                    if hasattr(camera.DeviceInfo, 'GetDefaultGateway'):
+                        print(f"  Gateway: {camera.DeviceInfo.GetDefaultGateway()}")
+                except:
+                    print("  Network info: Not available")
+        except:
+            # If GetDeviceClass() is not available, skip network info
+            pass
         
         # Test basic camera settings
         print("\nTesting camera settings...")
