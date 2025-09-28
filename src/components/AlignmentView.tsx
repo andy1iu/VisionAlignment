@@ -24,6 +24,7 @@ interface AlignmentViewProps {
   auditEntries: AuditEntry[]
   alerts: Alert[]
   showSMSSettings: boolean
+  showHeader?: boolean
   onToggleView: () => void
   onClearAuditHistory: () => void
   onExportAuditHistory: () => void
@@ -43,6 +44,7 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
   auditEntries,
   alerts,
   showSMSSettings,
+  showHeader = true,
   onToggleView,
   onClearAuditHistory,
   onExportAuditHistory,
@@ -63,14 +65,16 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
 
   return (
     <div className="app">
-      <TopBar 
-        percentMatch={alignmentData.percentMatch}
-        masterId={alignmentData.masterId}
-        timestamp={alignmentData.timestamp}
-        status={getMatchStatus(alignmentData.percentMatch)}
-        onOpenDashboard={onOpenDashboard}
-        onBackToGrid={onBackToGrid}
-      />
+      {showHeader && (
+        <TopBar 
+          percentMatch={alignmentData.percentMatch}
+          masterId={alignmentData.masterId}
+          timestamp={alignmentData.timestamp}
+          status={getMatchStatus(alignmentData.percentMatch)}
+          onOpenDashboard={onOpenDashboard}
+          onBackToGrid={onBackToGrid}
+        />
+      )}
       
       <div className="main-content">
         <div className="left-panel">

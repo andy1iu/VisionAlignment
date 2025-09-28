@@ -4,7 +4,6 @@ import {
   Camera, 
   Settings, 
   BarChart3,
-  Users,
   TrendingUp,
   TrendingDown,
   Activity,
@@ -18,13 +17,14 @@ import {
   WifiOff
 } from 'lucide-react'
 import CameraDashboard from './CameraDashboard'
+import FactoryPipeline from './FactoryPipeline'
 import './MainDashboard.css'
 
 interface MainDashboardProps {
 }
 
 const MainDashboard: React.FC<MainDashboardProps> = () => {
-  const [currentView, setCurrentView] = useState<'overview' | 'cameras' | 'camera-view' | 'analytics' | 'users' | 'settings'>('overview')
+  const [currentView, setCurrentView] = useState<'overview' | 'cameras' | 'camera-view' | 'analytics' | 'pipeline' | 'users' | 'settings'>('overview')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [lastUpdate, setLastUpdate] = useState(new Date())
 
@@ -55,6 +55,16 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
 
   const dashboardItems = [
     {
+      id: 'pipeline',
+      title: 'Factory Pipeline',
+      description: 'Monitor production flow and quality checkpoints',
+      icon: Activity,
+      color: '#9c27b0',
+      count: 4,
+      trend: '+1',
+      status: 'active'
+    },
+    {
       id: 'cameras',
       title: 'Camera Management',
       description: 'View and control all camera feeds',
@@ -74,16 +84,7 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
       trend: '+5',
       status: 'active'
     },
-    {
-      id: 'users',
-      title: 'User Management',
-      description: 'Manage operators and permissions',
-      icon: Users,
-      color: '#ea8600',
-      count: 8,
-      trend: '+1',
-      status: 'active'
-    },
+
     {
       id: 'settings',
       title: 'System Settings',
@@ -121,7 +122,7 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
       label: 'Active Operators', 
       value: '3', 
       status: 'good',
-      icon: Users,
+      icon: Shield,
       trend: '0',
       change: 'vs last hour',
       color: '#ea8600'
@@ -159,7 +160,7 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
       message: 'New operator logged in', 
       time: '8 min ago', 
       type: 'info',
-      icon: Users,
+      icon: Shield,
       priority: 'low'
     },
     { 
@@ -185,6 +186,12 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
         onBackToMain={handleBackToMain}
         onSelectCamera={handleCameraSelect}
       />
+    )
+  }
+
+  if (currentView === 'pipeline') {
+    return (
+      <FactoryPipeline onBack={handleBackToMain} />
     )
   }
 
@@ -237,7 +244,7 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
               {dashboardItems.map((item, index) => (
                 <motion.div
                   key={item.id}
-                  className={`dashboard-item ${item.status}`}
+                  className={`dashboard-item ${item.status} ${item.id === 'cameras' ? 'glassmorphism' : ''}`}
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ delay: index * 0.1 }}
@@ -411,6 +418,7 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
           </motion.div>
         )}
 
+
         {currentView === 'users' && (
           <motion.div
             className="users-content"
@@ -418,11 +426,11 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3 }}
           >
-            <h2>User Management</h2>
+            <h2>System Settings</h2>
             <div className="coming-soon">
-              <Users size={64} />
-              <h3>User Management</h3>
-              <p>User management and permissions coming soon</p>
+              <Settings size={64} />
+              <h3>System Settings</h3>
+              <p>System configuration and settings coming soon</p>
             </div>
           </motion.div>
         )}
