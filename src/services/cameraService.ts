@@ -10,6 +10,7 @@ export interface CameraConfig {
   fps?: number;
   exposureTime?: number;
   gain?: number;
+  streamUrl?: string;
 }
 
 export interface CameraFrame {
@@ -73,7 +74,8 @@ class BaslerCameraService {
           height: config.height || 720,
           fps: config.fps || 30,
           exposure_time: config.exposureTime,
-          gain: config.gain
+          gain: config.gain,
+          stream_url: config.streamUrl
         })
       });
 
@@ -92,6 +94,10 @@ class BaslerCameraService {
       this.status.error = error instanceof Error ? error.message : 'Unknown error';
       return false;
     }
+  }
+
+  async initializeStream(streamUrl: string, config: CameraConfig = {}): Promise<boolean> {
+    return this.initialize({ ...config, streamUrl })
   }
 
   async startCapture(callback: (frame: CameraFrame) => void): Promise<boolean> {

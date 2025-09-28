@@ -36,6 +36,7 @@ interface AlignmentViewProps {
   onCloseSMSSettings: () => void
   onOpenDashboard: () => void
   onBackToGrid?: () => void
+  cameraStreamUrl?: string
 }
 
 const AlignmentView: React.FC<AlignmentViewProps> = ({
@@ -55,7 +56,8 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
   onOpenSMSSettings,
   onCloseSMSSettings,
   onOpenDashboard,
-  onBackToGrid
+  onBackToGrid,
+  cameraStreamUrl
 }) => {
   const getMatchStatus = (percent: number) => {
     if (percent >= 90) return 'aligned'
@@ -83,6 +85,7 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
             onToggleView={onToggleView}
             morphValue={0}
             percentMatch={alignmentData.percentMatch}
+            streamUrl={cameraStreamUrl}
           />
         </div>
         

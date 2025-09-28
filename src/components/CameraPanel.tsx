@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Camera, Eye, EyeOff, RotateCcw, Settings, Play, Square } from 'lucide-react'
+import { Camera, Eye, EyeOff, RotateCcw } from 'lucide-react'
 import { baslerCameraService, CameraConfig, CameraFrame } from '../services/cameraService'
 import './CameraPanel.css'
 
@@ -9,18 +9,20 @@ interface CameraPanelProps {
   onToggleView: () => void
   morphValue: number
   percentMatch: number
+  streamUrl?: string
 }
 
 const CameraPanel: React.FC<CameraPanelProps> = ({ 
   isLiveView, 
   onToggleView, 
   morphValue, 
-  percentMatch 
+  percentMatch,
+  streamUrl
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [isCameraConnected, setIsCameraConnected] = useState(false)
   const [isCapturing, setIsCapturing] = useState(false)
-  const [cameraSettings, setCameraSettings] = useState<CameraConfig>({
+  const [cameraSettings] = useState<CameraConfig>({
     width: 1280,
     height: 720,
     fps: 30
@@ -32,19 +34,36 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     return '#d93025'
   }
 
-  // Initialize camera on component mount
+  // Initialize camera on component mount and auto-start capture
   useEffect(() => {
+    let isMounted = true
+
     const initializeCamera = async () => {
-      const success = await baslerCameraService.initialize(cameraSettings)
+      const success = streamUrl
+        ? await baslerCameraService.initializeStream(streamUrl, cameraSettings)
+        : await baslerCameraService.initialize(cameraSettings)
+
+      if (!isMounted) {
+        return
+      }
+
       setIsCameraConnected(success)
+
+      if (success) {
+        const started = await baslerCameraService.startCapture(handleFrameCapture)
+        if (isMounted) {
+          setIsCapturing(started)
+        }
+      }
     }
 
     initializeCamera()
 
     return () => {
+      isMounted = false
       baslerCameraService.dispose()
     }
-  }, [])
+  }, [streamUrl])
 
   // Handle camera frame capture
   const handleFrameCapture = (frame: CameraFrame) => {
@@ -57,17 +76,6 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         canvas.height = frame.height
         ctx.putImageData(frame.data, 0, 0)
       }
-    }
-  }
-
-  // Start/stop camera capture
-  const toggleCapture = () => {
-    if (isCapturing) {
-      baslerCameraService.stopCapture()
-      setIsCapturing(false)
-    } else {
-      baslerCameraService.startCapture(handleFrameCapture)
-      setIsCapturing(true)
     }
   }
 
@@ -85,15 +93,6 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
           >
             {Math.round(percentMatch)}% Match
           </div>
-          <button 
-            className={`capture-button ${isCapturing ? 'capturing' : ''}`}
-            onClick={toggleCapture}
-            disabled={!isCameraConnected}
-            aria-label={isCapturing ? 'Stop Capture' : 'Start Capture'}
-          >
-            {isCapturing ? <Square size={16} /> : <Play size={16} />}
-            <span>{isCapturing ? 'Stop' : 'Start'}</span>
-          </button>
           <button 
             className="toggle-button"
             onClick={onToggleView}
@@ -145,31 +144,12 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
                     <span>Camera Not Connected</span>
                     <small>Please check camera connection</small>
                   </div>
-                ) : isLiveView ? (
-                  <>
-                    <div className="misaligned-indicator">
-                      <RotateCcw size={24} />
-                      <span>Live View</span>
-                    </div>
-                    <div className="ghost-outline red">
-                      <div className="ghost-feature"></div>
-                      <div className="ghost-feature"></div>
-                      <div className="ghost-feature"></div>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="aligned-indicator">
-                      <div className="checkmark">✓</div>
-                      <span>Corrected View</span>
-                    </div>
-                    <div className="ghost-outline green">
-                      <div className="ghost-feature"></div>
-                      <div className="ghost-feature"></div>
-                      <div className="ghost-feature"></div>
-                    </div>
-                  </>
-                )}
+                ) : !isCapturing ? (
+                  <div className="camera-status">
+                    <RotateCcw size={24} />
+                    <span>Initializing Stream…</span>
+                  </div>
+                ) : null}
               </div>
               
               {morphValue > 0 && (

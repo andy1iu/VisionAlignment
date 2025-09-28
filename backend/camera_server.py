@@ -8,6 +8,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 from io import BytesIO
 from typing import Optional, Dict, Any
 import cv2
@@ -17,6 +18,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 import uvicorn
+import requests
+import threading
+import time
 
 try:
     from pypylon import pylon
@@ -48,6 +52,7 @@ class CameraConfig(BaseModel):
     fps: int = 30
     exposure_time: Optional[float] = None
     gain: Optional[float] = None
+    stream_url: Optional[str] = None
 
 class CameraStatus(BaseModel):
     connected: bool
@@ -61,10 +66,64 @@ class BaslerCameraManager:
         self.converter = None
         self.is_capturing = False
         self.device_info = None
-        
+        self.mode = "basler"
+        self.stream_url: Optional[str] = None
+        self.video_capture: Optional[cv2.VideoCapture] = None
+        self.stream_handler: Optional[str] = None  # 'opencv' or 'mjpeg'
+        self.mjpeg_response: Optional[requests.Response] = None
+        self.mjpeg_iterator = None
+        self.mjpeg_buffer = bytearray()
+        self.stream_thread: Optional[threading.Thread] = None
+        self.latest_frame: Optional[np.ndarray] = None
+        self.frame_lock = threading.Lock()
+        self.capture_transport: Optional[str] = None
+
     def initialize(self, config: CameraConfig) -> bool:
         """Initialize Basler camera with given configuration"""
         try:
+            # Clean up any existing resources before reinitializing
+            self.dispose()
+
+            if config.stream_url:
+                self.mode = "stream"
+                self.stream_url = config.stream_url
+                self.stream_handler = None
+                self.capture_transport = None
+
+                if self._open_rtsp_stream(config.stream_url, transport="udp") or \
+                   self._open_rtsp_stream(config.stream_url, transport="tcp"):
+                    self.stream_handler = "opencv"
+                    self.device_info = {
+                        "model": "Network Stream",
+                        "stream_url": config.stream_url,
+                        "handler": f"opencv-{self.capture_transport}"
+                    }
+                    self.is_capturing = False
+                    logger.info(f"Initialized network stream via OpenCV ({self.capture_transport}): {config.stream_url}")
+                    return True
+
+                # Clean up failed OpenCV attempt
+                if self.video_capture:
+                    self.video_capture.release()
+                    self.video_capture = None
+
+                # Fallback to manual MJPEG parsing if URL is HTTP(S)
+                if config.stream_url.startswith("http://") or config.stream_url.startswith("https://"):
+                    if self._open_mjpeg_stream():
+                        self.stream_handler = "mjpeg"
+                        self.device_info = {
+                            "model": "Network MJPEG Stream",
+                            "stream_url": config.stream_url,
+                            "handler": "mjpeg"
+                        }
+                        self.is_capturing = False
+                        logger.info(f"Initialized network MJPEG stream: {config.stream_url}")
+                        return True
+
+                raise Exception(f"Failed to open stream at {config.stream_url}")
+
+            self.mode = "basler"
+            self.stream_url = None
             if not PYPYLON_AVAILABLE:
                 raise Exception("PyPylon not available")
                 
@@ -107,6 +166,30 @@ class BaslerCameraManager:
     def start_capturing(self) -> bool:
         """Start camera capturing"""
         try:
+            if self.mode == "stream":
+                if not self.stream_url:
+                    return False
+                if self.stream_handler == "opencv":
+                    if not self.video_capture or not self.video_capture.isOpened():
+                        if not self._open_rtsp_stream(self.stream_url, self.capture_transport or "udp"):
+                            logger.error("Failed to (re)open network stream via OpenCV")
+                            return False
+                    self.is_capturing = True
+                    logger.info("Network stream capturing started")
+                    self._start_stream_thread()
+                    return True
+
+                if self.stream_handler == "mjpeg":
+                    if not self._open_mjpeg_stream():
+                        logger.error("Failed to (re)open MJPEG stream")
+                        return False
+                    self.is_capturing = True
+                    logger.info("Network MJPEG stream capturing started")
+                    return True
+
+                logger.error("Unknown stream handler; cannot start")
+                return False
+
             if not self.camera:
                 return False
                 
@@ -114,7 +197,7 @@ class BaslerCameraManager:
             self.is_capturing = True
             logger.info("Camera capturing started")
             return True
-            
+
         except Exception as e:
             logger.error(f"Failed to start capturing: {e}")
             return False
@@ -122,6 +205,17 @@ class BaslerCameraManager:
     def stop_capturing(self):
         """Stop camera capturing"""
         try:
+            if self.mode == "stream":
+                self.is_capturing = False
+                self._stop_stream_thread()
+                if self.stream_handler == "opencv" and self.video_capture:
+                    self.video_capture.release()
+                    self.video_capture = None
+                if self.stream_handler == "mjpeg":
+                    self._close_mjpeg_stream()
+                logger.info("Network stream capturing stopped")
+                return
+
             if self.camera and self.is_capturing:
                 self.camera.StopGrabbing()
                 self.is_capturing = False
@@ -132,6 +226,21 @@ class BaslerCameraManager:
     def grab_frame(self) -> Optional[np.ndarray]:
         """Grab a single frame from the camera"""
         try:
+            if self.mode == "stream":
+                if not self.is_capturing:
+                    return None
+
+                if self.stream_handler == "opencv":
+                    with self.frame_lock:
+                        if self.latest_frame is not None:
+                            return self.latest_frame.copy()
+                    return None
+
+                if self.stream_handler == "mjpeg":
+                    return self._read_mjpeg_frame()
+
+                return None
+
             if not self.camera or not self.is_capturing:
                 return None
                 
@@ -154,6 +263,19 @@ class BaslerCameraManager:
     
     def get_status(self) -> CameraStatus:
         """Get current camera status"""
+        if self.mode == "stream":
+            if self.stream_handler == "opencv":
+                connected = self.video_capture is not None and self.video_capture.isOpened()
+            elif self.stream_handler == "mjpeg":
+                connected = self.mjpeg_response is not None
+            else:
+                connected = False
+            return CameraStatus(
+                connected=connected,
+                capturing=self.is_capturing,
+                device_info=self.device_info
+            )
+
         return CameraStatus(
             connected=self.camera is not None,
             capturing=self.is_capturing,
@@ -167,9 +289,129 @@ class BaslerCameraManager:
             if self.camera:
                 self.camera.Close()
                 self.camera = None
+            if self.video_capture:
+                self.video_capture.release()
+                self.video_capture = None
+            self._close_mjpeg_stream()
+            self.stream_url = None
+            self.mode = "basler"
+            self.stream_handler = None
+            self.capture_transport = None
+            self._stop_stream_thread()
             logger.info("Camera disposed")
         except Exception as e:
             logger.error(f"Error disposing camera: {e}")
+
+    def _open_rtsp_stream(self, url: str, transport: str) -> bool:
+        try:
+            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = f"rtsp_transport;{transport}"
+            cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+            if cap and cap.isOpened():
+                self.video_capture = cap
+                self.capture_transport = transport
+                return True
+            if cap:
+                cap.release()
+            return False
+        except Exception as e:
+            logger.error(f"Failed to open RTSP stream via {transport}: {e}")
+            return False
+
+    def _open_mjpeg_stream(self) -> bool:
+        if not self.stream_url:
+            return False
+
+        try:
+            if self.mjpeg_response:
+                self.mjpeg_response.close()
+            self.mjpeg_response = requests.get(self.stream_url, stream=True, timeout=5)
+            if self.mjpeg_response.status_code != 200:
+                raise Exception(f"HTTP {self.mjpeg_response.status_code}")
+            self.mjpeg_iterator = self.mjpeg_response.iter_content(chunk_size=1024)
+            self.mjpeg_buffer = bytearray()
+            return True
+        except Exception as e:
+            logger.error(f"Failed to open MJPEG stream: {e}")
+            if self.mjpeg_response:
+                self.mjpeg_response.close()
+            self.mjpeg_response = None
+            self.mjpeg_iterator = None
+            self.mjpeg_buffer = bytearray()
+            return False
+
+    def _close_mjpeg_stream(self):
+        if self.mjpeg_response:
+            try:
+                self.mjpeg_response.close()
+            except Exception:
+                pass
+        self.mjpeg_response = None
+        self.mjpeg_iterator = None
+        self.mjpeg_buffer = bytearray()
+
+    def _read_mjpeg_frame(self) -> Optional[np.ndarray]:
+        if not self.mjpeg_iterator:
+            if not self._open_mjpeg_stream():
+                return None
+
+        try:
+            for chunk in self.mjpeg_iterator:
+                self.mjpeg_buffer.extend(chunk)
+
+                start = self.mjpeg_buffer.find(b'\xff\xd8')
+                end = self.mjpeg_buffer.find(b'\xff\xd9')
+
+                if start != -1 and end != -1 and end > start:
+                    jpg_bytes = self.mjpeg_buffer[start:end + 2]
+                    self.mjpeg_buffer = self.mjpeg_buffer[end + 2:]
+                    np_bytes = np.frombuffer(jpg_bytes, dtype=np.uint8)
+                    frame = cv2.imdecode(np_bytes, cv2.IMREAD_COLOR)
+                    if frame is not None:
+                        return frame
+
+            logger.error("MJPEG stream ended unexpectedly")
+            self._close_mjpeg_stream()
+            return None
+        except Exception as e:
+            logger.error(f"Error reading MJPEG stream: {e}")
+            self._close_mjpeg_stream()
+            return None
+
+    def _start_stream_thread(self):
+        if self.stream_handler != "opencv" or not self.video_capture:
+            return
+        if self.stream_thread and self.stream_thread.is_alive():
+            return
+
+        self.latest_frame = None
+
+        def _reader():
+            while self.is_capturing:
+                if not self.video_capture:
+                    time.sleep(0.1)
+                    continue
+                ret, frame = self.video_capture.read()
+                if ret and frame is not None:
+                    with self.frame_lock:
+                        self.latest_frame = frame
+                else:
+                    logger.warning("Stream frame grab failed, attempting reconnect")
+                    if self.video_capture:
+                        self.video_capture.release()
+                    if not self._open_rtsp_stream(self.stream_url, self.capture_transport or "udp"):
+                        time.sleep(1)
+                        continue
+            logger.info("Stream reader thread exiting")
+
+        self.stream_thread = threading.Thread(target=_reader, daemon=True)
+        self.stream_thread.start()
+
+    def _stop_stream_thread(self):
+        if self.stream_thread and self.stream_thread.is_alive():
+            self.stream_thread.join(timeout=1.0)
+        self.stream_thread = None
+        with self.frame_lock:
+            self.latest_frame = None
 
 # Global camera manager instance
 camera_manager = BaslerCameraManager()

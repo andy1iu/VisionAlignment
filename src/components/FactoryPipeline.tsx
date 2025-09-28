@@ -1,10 +1,11 @@
 import React, { useState, useEffect, FC, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  ArrowLeft, Play, Pause, RefreshCw, Settings, Camera, CheckCircle, 
+  ArrowLeft, Play, Pause, Settings, Camera, CheckCircle, 
   Activity, Clock, Package, Wrench, AlertTriangle, Move, Thermometer, Zap
 } from 'lucide-react';
 import AlignmentView from './AlignmentView';
+import { STREAM_URLS } from '../config/streamUrls';
 import './FactoryPipeline.css';
 
 // --- Reusable Sparkline Chart Component ---
@@ -137,12 +138,14 @@ const usePanZoom = (svgRef: React.RefObject<SVGSVGElement>) => {
 
 interface FactoryNode {
   id: string; x: number; y: number; name: string;
+  lineLabel: string;
   type: 'input' | 'process' | 'output' | 'camera-station';
   status: 'active' | 'processing' | 'idle' | 'error';
   value: number; unit: string; icon: React.ReactNode; color: string;
   efficiency: number; temp: number;
   efficiencyHistory: number[]; tempHistory: number[];
   cameraId?: string;
+  streamUrl?: string;
   alignmentData?: {
     percentMatch: number;
     masterId: string;
@@ -156,13 +159,15 @@ interface FactoryNode {
   };
 }
 
+const LINE1_MAIN_STREAM_URL = STREAM_URLS.line1Main
+
 const initialFactoryNodes: FactoryNode[] = [
-  { id: 'raw-materials', x: 50, y: 250, name: 'Raw Materials', type: 'camera-station', status: 'active', value: 98, unit: '% match', icon: <Package size={32} />, color: '#3b82f6', efficiency: 98.2, temp: 22, efficiencyHistory: [98.2], tempHistory: [22], cameraId: 'cam-001', alignmentData: { percentMatch: 98.2, masterId: 'MASTER-001', timestamp: new Date().toISOString(), instructions: { moveRight: 0, moveUp: 0, rotateCCW: 0, moveCloser: 0 } } },
-  { id: 'assembly-1', x: 300, y: 100, name: 'Assembly A', type: 'camera-station', status: 'processing', value: 95, unit: '% match', icon: <Wrench size={32} />, color: '#10b981', efficiency: 95.1, temp: 45, efficiencyHistory: [95.1], tempHistory: [45], cameraId: 'cam-002', alignmentData: { percentMatch: 95.1, masterId: 'MASTER-002', timestamp: new Date().toISOString(), instructions: { moveRight: 1, moveUp: 0, rotateCCW: 0.3, moveCloser: 0 } } },
-  { id: 'quality-check', x: 550, y: 100, name: 'Quality Check', type: 'camera-station', status: 'active', value: 92, unit: '% match', icon: <CheckCircle size={32} />, color: '#f59e0b', efficiency: 92.3, temp: 30, efficiencyHistory: [92.3], tempHistory: [30], cameraId: 'cam-003', alignmentData: { percentMatch: 92.3, masterId: 'MASTER-003', timestamp: new Date().toISOString(), instructions: { moveRight: 2, moveUp: 1, rotateCCW: 0.8, moveCloser: 1 } } },
-  { id: 'assembly-2', x: 300, y: 400, name: 'Assembly B', type: 'camera-station', status: 'active', value: 89, unit: '% match', icon: <Settings size={32} />, color: '#8b5cf6', efficiency: 89.7, temp: 48, efficiencyHistory: [89.7], tempHistory: [48], cameraId: 'cam-004', alignmentData: { percentMatch: 89.7, masterId: 'MASTER-004', timestamp: new Date().toISOString(), instructions: { moveRight: 0, moveUp: 2, rotateCCW: 1.1, moveCloser: 0 } } },
-  { id: 'final-inspection', x: 550, y: 400, name: 'Inspection', type: 'camera-station', status: 'error', value: 76, unit: '% match', icon: <Camera size={32} />, color: '#ef4444', efficiency: 76.4, temp: 32, efficiencyHistory: [76.4], tempHistory: [32], cameraId: 'cam-005', alignmentData: { percentMatch: 76.4, masterId: 'MASTER-005', timestamp: new Date().toISOString(), instructions: { moveRight: 4, moveUp: 3, rotateCCW: 2.2, moveCloser: 2 } } },
-  { id: 'finished-goods', x: 800, y: 250, name: 'Finished Goods', type: 'camera-station', status: 'active', value: 97, unit: '% match', icon: <Activity size={32} />, color: '#059669', efficiency: 97.8, temp: 25, efficiencyHistory: [97.8], tempHistory: [25], cameraId: 'cam-006', alignmentData: { percentMatch: 97.8, masterId: 'MASTER-006', timestamp: new Date().toISOString(), instructions: { moveRight: 0, moveUp: 0, rotateCCW: 0.2, moveCloser: 0 } } },
+  { id: 'raw-materials', x: 50, y: 250, name: 'Raw Materials', lineLabel: 'Material Intake', type: 'camera-station', status: 'active', value: 98, unit: '% match', icon: <Package size={32} />, color: '#3b82f6', efficiency: 98.2, temp: 22, efficiencyHistory: [98.2], tempHistory: [22], cameraId: 'cam-raw-materials', alignmentData: { percentMatch: 98.2, masterId: 'RAW-MAT', timestamp: new Date().toISOString(), instructions: { moveRight: 0, moveUp: 0, rotateCCW: 0, moveCloser: 0 } } },
+  { id: 'assembly-1', x: 300, y: 100, name: 'Main View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'processing', value: 95, unit: '% match', icon: <Wrench size={32} />, color: '#10b981', efficiency: 95.1, temp: 45, efficiencyHistory: [95.1], tempHistory: [45], cameraId: 'cam-line1-main', streamUrl: LINE1_MAIN_STREAM_URL, alignmentData: { percentMatch: 95.1, masterId: 'LINE1-MAIN', timestamp: new Date().toISOString(), instructions: { moveRight: 1, moveUp: 0, rotateCCW: 0.3, moveCloser: 0 } } },
+  { id: 'quality-check', x: 550, y: 100, name: 'Side View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'active', value: 92, unit: '% match', icon: <CheckCircle size={32} />, color: '#f59e0b', efficiency: 92.3, temp: 30, efficiencyHistory: [92.3], tempHistory: [30], cameraId: 'cam-line1-side', alignmentData: { percentMatch: 92.3, masterId: 'LINE1-SIDE', timestamp: new Date().toISOString(), instructions: { moveRight: 2, moveUp: 1, rotateCCW: 0.8, moveCloser: 1 } } },
+  { id: 'assembly-2', x: 300, y: 400, name: 'Main View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'active', value: 89, unit: '% match', icon: <Settings size={32} />, color: '#8b5cf6', efficiency: 89.7, temp: 48, efficiencyHistory: [89.7], tempHistory: [48], cameraId: 'cam-line2-main', alignmentData: { percentMatch: 89.7, masterId: 'LINE2-MAIN', timestamp: new Date().toISOString(), instructions: { moveRight: 0, moveUp: 2, rotateCCW: 1.1, moveCloser: 0 } } },
+  { id: 'final-inspection', x: 550, y: 400, name: 'Side View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'error', value: 76, unit: '% match', icon: <Camera size={32} />, color: '#ef4444', efficiency: 76.4, temp: 32, efficiencyHistory: [76.4], tempHistory: [32], cameraId: 'cam-line2-side', alignmentData: { percentMatch: 76.4, masterId: 'LINE2-SIDE', timestamp: new Date().toISOString(), instructions: { moveRight: 4, moveUp: 3, rotateCCW: 2.2, moveCloser: 2 } } },
+  { id: 'finished-goods', x: 800, y: 250, name: 'Finished Goods', lineLabel: 'Outbound QA', type: 'camera-station', status: 'active', value: 97, unit: '% match', icon: <Activity size={32} />, color: '#059669', efficiency: 97.8, temp: 25, efficiencyHistory: [97.8], tempHistory: [25], cameraId: 'cam-finished-goods', alignmentData: { percentMatch: 97.8, masterId: 'FINISHED', timestamp: new Date().toISOString(), instructions: { moveRight: 0, moveUp: 0, rotateCCW: 0.2, moveCloser: 0 } } },
 ];
 
 const connections = [
@@ -214,7 +219,6 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
     return () => clearInterval(timer);
   }, []);
   
-  const resetSimulation = () => { setNodes(initialFactoryNodes); resetZoom(); }
   const getStatusColor = (status: string) => ({ active: '#10b981', processing: '#3b82f6', idle: '#6b7280', error: '#ef4444' }[status] || '#6b7280');
 
   const getConnectionPoints = (fromNode: FactoryNode, toNode: FactoryNode) => {
@@ -282,13 +286,6 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
             {isRunning ? 'Pause' : 'Resume'}
           </button>
           
-          <button 
-            className="control-btn refresh"
-            onClick={resetSimulation}
-          >
-            <RefreshCw size={16} />
-            Reset
-          </button>
         </div>
       </div>
       <div className="factory-container">
@@ -326,14 +323,11 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
                             className={`factory-node ${selectedNodeId === node.id ? 'selected' : ''} ${node.status === 'error' ? 'error' : ''} ${node.type === 'camera-station' ? 'camera-station' : ''}`}
                             onClick={() => handleNodeClick(node.id)}
                         >
-                            <div className="node-icon" style={{ color: node.status === 'error' ? 'var(--color-error)' : node.color }}>
-                                {node.icon}
-                            </div>
                             <div className="node-content">
                                 <div className="node-name">{node.name}</div>
                                 <div className="node-value">{node.value} {node.unit}</div>
                                 <div className="node-status">
-                                    {node.status === 'active' ? 'LIVE' : node.status === 'error' ? 'ERROR' : 'OFFLINE'}
+                                    {node.lineLabel}
                                 </div>
                             </div>
                         </div>
@@ -411,10 +405,6 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
                 <Camera size={16} />
                 Camera Control
               </button>
-              <button className="action-btn">
-                <RefreshCw size={16} />
-                Reset Production
-              </button>
             </div>
           </div>
         </div>
@@ -459,6 +449,7 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
                   onCloseSMSSettings={() => {}}
                   onOpenDashboard={() => {}}
                   onBackToGrid={() => setShowAlignmentView(false)}
+                  cameraStreamUrl={selectedNode.streamUrl}
                 />
               </div>
             </div>

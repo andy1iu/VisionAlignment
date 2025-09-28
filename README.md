@@ -41,6 +41,20 @@ A modern, minimalist React dashboard for vision station alignment operations, de
 3. **Open in browser:**
    Navigate to `http://localhost:5173` (Vite default port)
 
+## Streaming a phone camera into Assembly Line 1 (Main View)
+
+1. Install an IP camera app on your iPhone that exposes an MJPEG or RTSP stream (e.g., “IP Camera” by Everbest, EpocCam, or any similar app). Keep the phone and this workstation on the same Wi‑Fi network.
+2. Launch the app and start broadcasting. Note the stream URL it provides—typically something like `http://<phone-ip>:8080/video` or an RTSP link.
+3. In the project root, create a `.env.local` (or edit `.env`) and add:
+   ```bash
+   VITE_LINE1_MAIN_STREAM_URL=http://<phone-ip>:<port>/<path>
+   ```
+   Replace the URL with the exact value from the app. Restart `npm run dev` afterward so Vite picks up the new environment variable.
+4. Start the backend (e.g., `python backend/start_server.py`). The updated server now bridges Basler hardware **or** any network stream via OpenCV.
+5. Open the factory pipeline, select the “Main View” node on Assembly Line 1, and the overlay will request the stream. Keep the phone awake; most apps pause transmission when the device locks or the app moves to the background.
+
+Tip: test the URL in a desktop browser or VLC first to confirm the stream is reachable before pointing the UI at it.
+
 ## Project Structure
 
 ```

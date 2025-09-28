@@ -73,10 +73,16 @@ def start_server():
 if __name__ == "__main__":
     print("Basler Camera Server Startup")
     print("=" * 40)
+
+    # Ensure all paths are resolved relative to this file, regardless of where the script is executed from
+    script_dir = Path(__file__).resolve().parent
+    if Path.cwd() != script_dir:
+        os.chdir(script_dir)
+        print(f"Changed working directory to {script_dir}")
     
     # Check if we're in the right directory
     if not Path("camera_server.py").exists():
-        print("✗ camera_server.py not found. Please run from the backend directory.")
+        print("✗ camera_server.py not found. Please verify the backend directory structure.")
         sys.exit(1)
     
     # Install requirements
