@@ -42,7 +42,7 @@ export interface AlignmentData {
 class AlignmentService {
   private baseUrl: string;
   private currentTemplateId: string | null = null;
-  private currentMethod: string = 'hybrid';
+  private currentMethod: string = 'template';
   private isDetecting: boolean = false;
   private detectionInterval: number | null = null;
   public onAlignmentResult: ((result: AlignmentResult) => void) | null = null;
@@ -105,7 +105,7 @@ class AlignmentService {
   /**
    * Start continuous alignment detection
    */
-  async startContinuousDetection(templateId: string, method: string = 'hybrid', intervalMs: number = 1000): Promise<boolean> {
+  async startContinuousDetection(templateId: string, method: string = 'template', intervalMs: number = 1000): Promise<boolean> {
     try {
       if (this.isDetecting) {
         this.stopContinuousDetection();
@@ -148,7 +148,7 @@ class AlignmentService {
   /**
    * Perform single alignment detection
    */
-  async detectAlignment(templateId: string, method: string = 'hybrid'): Promise<AlignmentResult> {
+  async detectAlignment(templateId: string, method: string = 'template'): Promise<AlignmentResult> {
     try {
       const response = await fetch(`${this.baseUrl}/alignment/detect`, {
         method: 'POST',
@@ -231,7 +231,7 @@ class AlignmentService {
     return {
       percentMatch: result.percent_match,
       masterId: this.currentTemplateId || 'Unknown',
-      timestamp: new Date(result.timestamp).toLocaleTimeString('en-US', { 
+      timestamp: new Date(parseFloat(result.timestamp) * 1000).toLocaleTimeString('en-US', { 
         hour12: false, 
         hour: '2-digit', 
         minute: '2-digit', 

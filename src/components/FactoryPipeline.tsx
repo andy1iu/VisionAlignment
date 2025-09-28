@@ -245,7 +245,7 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
       if (cameraStation) {
         try {
           console.log(`Starting alignment detection for ${cameraStation.id} with template ${cameraStation.templateId}`);
-          await alignmentService.startContinuousDetection(cameraStation.templateId!, 'hybrid', 2000);
+          await alignmentService.startContinuousDetection(cameraStation.templateId!, 'template', 2000);
         } catch (error) {
           console.error(`Failed to start alignment detection for ${cameraStation.id}:`, error);
         }
@@ -254,7 +254,7 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
         const firstTemplate = availableTemplates[0];
         console.log(`Starting alignment detection with first available template: ${firstTemplate}`);
         try {
-          await alignmentService.startContinuousDetection(firstTemplate, 'hybrid', 2000);
+          await alignmentService.startContinuousDetection(firstTemplate, 'template', 2000);
         } catch (error) {
           console.error(`Failed to start alignment detection with template ${firstTemplate}:`, error);
         }
