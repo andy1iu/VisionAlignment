@@ -5,7 +5,7 @@ import { AuditEntry } from './components/AuditTrail'
 import { Alert } from './components/AlertSystem'
 import { auditService } from './services/auditService'
 import { alertService } from './services/alertService'
-import { alignmentService, AlignmentResult } from './services/alignmentService'
+import { alignmentService, AlignmentResult, AlignmentDebugEntry } from './services/alignmentService'
 import './App.css'
 
 interface AlignmentData {
@@ -43,6 +43,7 @@ function App() {
   const [useRealAlignment, setUseRealAlignment] = useState(false)
   const [availableTemplates, setAvailableTemplates] = useState<string[]>([])
   const [selectedTemplate, setSelectedTemplate] = useState<string>('N/A')
+  const [alignmentLogs, setAlignmentLogs] = useState<AlignmentDebugEntry[]>([])
 
   // Subscribe to audit and alert services
   useEffect(() => {
@@ -85,6 +86,16 @@ function App() {
     
     loadTemplates()
   }, [currentUser, selectedTemplate])
+
+  useEffect(() => {
+    const unsubscribe = alignmentService.subscribeDebug(entry => {
+      setAlignmentLogs(prev => [entry, ...prev].slice(0, 100))
+    })
+
+    return () => {
+      unsubscribe()
+    }
+  }, [])
 
   // Disable simulation - only use real alignment
   // useEffect(() => {
@@ -191,6 +202,7 @@ function App() {
       auditEntries={auditEntries}
       alerts={alerts}
       showSMSSettings={showSMSSettings}
+      alignmentLogs={alignmentLogs}
       onToggleView={handleToggleView}
       onClearAuditHistory={handleClearAuditHistory}
       onExportAuditHistory={handleExportAuditHistory}

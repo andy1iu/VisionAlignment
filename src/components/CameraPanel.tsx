@@ -128,7 +128,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
       setShowSnapshot(true)
 
       // If we have a templateId, save it as a template to the backend
-      if (templateId) {
+      if (templateId && templateId !== 'N/A') {
         setIsCapturingTemplate(true)
         try {
           // Convert data URL to base64 (remove data:image/png;base64, prefix)
@@ -165,7 +165,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     }
 
     // First try to get the stored template from backend if templateId is available
-    if (templateId) {
+    if (templateId && templateId !== 'N/A') {
       setIsLoadingTemplate(true);
       try {
         const templateData = await alignmentService.getTemplate(templateId);

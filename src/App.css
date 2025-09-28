@@ -20,6 +20,7 @@
   min-width: 0;
   max-width: calc(100% - 336px);
   min-height: 800px;
+  gap: 16px;
 }
 
 .right-panel {
@@ -57,6 +58,82 @@
 .alignment-controls-container {
   margin: 20px 0;
   padding: 0 20px;
+}
+
+.alignment-debug-panel {
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid #e8eaed;
+  box-shadow: 0 1px 2px 0 rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+  padding: 16px;
+  max-height: 220px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.alignment-debug-header {
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 12px;
+  color: #202124;
+}
+
+.alignment-debug-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.alignment-debug-entry {
+  border-radius: 8px;
+  padding: 10px 12px;
+  border: 1px solid #e8eaed;
+  background: #f8f9fa;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.alignment-debug-entry.info {
+  border-left: 3px solid #1a73e8;
+}
+
+.alignment-debug-entry.warning {
+  border-left: 3px solid #ea8600;
+  background: #fff4e5;
+}
+
+.alignment-debug-entry.error {
+  border-left: 3px solid #d93025;
+  background: #fdecea;
+}
+
+.alignment-debug-entry .entry-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #5f6368;
+  text-transform: uppercase;
+}
+
+.alignment-debug-entry .entry-level {
+  font-weight: 600;
+}
+
+.alignment-debug-entry .entry-message {
+  font-size: 13px;
+  color: #202124;
+  line-height: 1.4;
+}
+
+.alignment-debug-empty {
+  font-size: 13px;
+  color: #5f6368;
+  text-align: center;
+  padding: 12px 0;
 }
 
 /* Responsive design for different screen sizes */

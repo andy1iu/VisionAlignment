@@ -6,6 +6,7 @@ import AuditTrail, { AuditEntry } from './AuditTrail'
 import AlertSystem, { Alert } from './AlertSystem'
 import SMSSettings from './SMSSettings'
 import AlignmentControls from './AlignmentControls'
+import { AlignmentDebugEntry } from '../services/alignmentService'
 
 interface AlignmentData {
   percentMatch: number
@@ -38,6 +39,7 @@ interface AlignmentViewProps {
   onOpenDashboard: () => void
   onBackToGrid?: () => void
   cameraStreamUrl?: string
+  alignmentLogs?: AlignmentDebugEntry[]
   // Real alignment props
   useRealAlignment?: boolean
   availableTemplates?: string[]
@@ -67,6 +69,7 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
   onOpenDashboard,
   onBackToGrid,
   cameraStreamUrl,
+  alignmentLogs = [],
   // Real alignment props
   useRealAlignment,
   availableTemplates,
@@ -107,6 +110,24 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
             templateId={selectedTemplate}
             onTemplateCaptured={onTemplateCaptured}
           />
+          <div className="alignment-debug-panel">
+            <div className="alignment-debug-header">Alignment Debug Log</div>
+            <div className="alignment-debug-body">
+              {alignmentLogs.length === 0 ? (
+                <div className="alignment-debug-empty">No alignment activity yet.</div>
+              ) : (
+                alignmentLogs.slice(0, 20).map((entry, index) => (
+                  <div key={`${entry.timestamp}-${index}`} className={`alignment-debug-entry ${entry.level}`}>
+                    <div className="entry-meta">
+                      <span className="entry-time">{new Date(entry.timestamp).toLocaleTimeString()}</span>
+                      <span className="entry-level">{entry.level.toUpperCase()}</span>
+                    </div>
+                    <div className="entry-message">{entry.message}</div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         </div>
         
         <div className="right-panel">

@@ -25,6 +25,12 @@ export interface AlignmentResult {
   error?: string;
 }
 
+export interface AlignmentDebugEntry {
+  level: 'info' | 'warning' | 'error';
+  message: string;
+  timestamp: string;
+}
+
 export interface AlignmentInstructions {
   moveRight: number;
   moveUp: number;
@@ -46,9 +52,38 @@ class AlignmentService {
   private isDetecting: boolean = false;
   private detectionInterval: number | null = null;
   public onAlignmentResult: ((result: AlignmentResult) => void) | null = null;
+  private debugListeners = new Set<(entry: AlignmentDebugEntry) => void>();
 
   constructor() {
     this.baseUrl = (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000';
+  }
+
+  private emitDebug(level: 'info' | 'warning' | 'error', message: string) {
+    const entry: AlignmentDebugEntry = {
+      level,
+      message,
+      timestamp: new Date().toISOString()
+    };
+
+    switch (level) {
+      case 'info':
+        console.info(`[alignment] ${message}`);
+        break;
+      case 'warning':
+        console.warn(`[alignment] ${message}`);
+        break;
+      default:
+        console.error(`[alignment] ${message}`);
+    }
+
+    this.debugListeners.forEach(listener => listener(entry));
+  }
+
+  subscribeDebug(listener: (entry: AlignmentDebugEntry) => void): () => void {
+    this.debugListeners.add(listener);
+    return () => {
+      this.debugListeners.delete(listener);
+    };
   }
 
   /**
@@ -114,22 +149,31 @@ class AlignmentService {
       this.currentTemplateId = templateId;
       this.currentMethod = method;
       this.isDetecting = true;
+      this.emitDebug('info', `Starting continuous alignment detection: template=${templateId}, method=${method}, interval=${intervalMs}ms`);
 
       // Start detection loop
       this.detectionInterval = window.setInterval(async () => {
         try {
+          this.emitDebug('info', `Requesting alignment detection for template ${templateId}`);
           const result = await this.detectAlignment(templateId, method);
+          if (result.success) {
+            this.emitDebug('info', `Alignment result: ${(result.percent_match ?? 0).toFixed(2)}% match using ${result.method_used}`);
+          } else {
+            this.emitDebug('warning', `Alignment detection failed for ${templateId}: ${result.error || 'Unknown error'}`);
+          }
           if (this.onAlignmentResult) {
             this.onAlignmentResult(result);
           }
         } catch (error) {
           console.error('Detection error:', error);
+          this.emitDebug('error', `Detection loop error: ${error instanceof Error ? error.message : 'Unknown error'}`);
         }
       }, intervalMs);
 
       return true;
     } catch (error) {
       console.error('Failed to start continuous detection:', error);
+      this.emitDebug('error', `Failed to start continuous detection: ${error instanceof Error ? error.message : 'Unknown error'}`);
       return false;
     }
   }
@@ -143,6 +187,7 @@ class AlignmentService {
       this.detectionInterval = null;
     }
     this.isDetecting = false;
+    this.emitDebug('info', 'Stopped continuous alignment detection');
   }
 
   /**
@@ -150,6 +195,7 @@ class AlignmentService {
    */
   async detectAlignment(templateId: string, method: string = 'template'): Promise<AlignmentResult> {
     try {
+      this.emitDebug('info', `Invoking alignment detect API: template=${templateId}, method=${method}`);
       const response = await fetch(`${this.baseUrl}/alignment/detect`, {
         method: 'POST',
         headers: {
@@ -162,12 +208,20 @@ class AlignmentService {
       });
 
       if (!response.ok) {
+        this.emitDebug('error', `Alignment API responded with status ${response.status}`);
         throw new Error(`HTTP error! status: ${response.status}`);
       }
 
-      return await response.json();
+      const result = await response.json();
+      if (result?.success) {
+        this.emitDebug('info', `Alignment detection succeeded: ${(result.percent_match ?? 0).toFixed(2)}% match`);
+      } else {
+        this.emitDebug('warning', `Alignment detection returned failure for ${templateId}`);
+      }
+      return result;
     } catch (error) {
       console.error('Alignment detection failed:', error);
+      this.emitDebug('error', `Alignment detection request failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
       return {
         success: false,
         percent_match: 0,
@@ -190,6 +244,7 @@ class AlignmentService {
    */
   async addTemplate(templateId: string, imageData: string, metadata?: Record<string, any>): Promise<boolean> {
     try {
+      this.emitDebug('info', `Uploading alignment template ${templateId}`);
       const response = await fetch(`${this.baseUrl}/alignment/template`, {
         method: 'POST',
         headers: {
@@ -202,9 +257,16 @@ class AlignmentService {
         })
       });
 
-      return response.ok;
+      if (response.ok) {
+        this.emitDebug('info', `Template ${templateId} saved successfully`);
+        return true;
+      }
+
+      this.emitDebug('error', `Template upload failed with status ${response.status}`);
+      return false;
     } catch (error) {
       console.error('Failed to add template:', error);
+      this.emitDebug('error', `Failed to add template ${templateId}: ${error instanceof Error ? error.message : 'Unknown error'}`);
       return false;
     }
   }
@@ -228,20 +290,44 @@ class AlignmentService {
    * Convert backend alignment result to UI format
    */
   convertToUIFormat(result: AlignmentResult): AlignmentData {
+    const timestamp = (() => {
+      if (!result.timestamp) return new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      const numeric = Number(result.timestamp)
+      if (!Number.isNaN(numeric) && numeric > 1_000_000) {
+        return new Date(numeric * 1000).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      }
+      const parsed = new Date(result.timestamp)
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      }
+      return new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    })()
+
+    const instructionSource = result.instructions || {}
+    const sanitize = (value: unknown, precision = 2) => {
+      const numeric = typeof value === 'number' && Number.isFinite(value)
+        ? value
+        : parseFloat(String(value ?? '0'))
+      if (!Number.isFinite(numeric)) {
+        return 0
+      }
+      return parseFloat(numeric.toFixed(precision))
+    }
+
+    const moveRight = sanitize(instructionSource.moveRight ?? result.position_offset?.[0])
+    const moveUp = sanitize(instructionSource.moveUp ?? -(result.position_offset?.[1] ?? 0))
+    const rotate = sanitize(instructionSource.rotateCCW ?? result.rotation_offset)
+    const moveCloser = sanitize(instructionSource.moveCloser ?? (result.scale_factor ? (1 - result.scale_factor) * 100 : 0))
+
     return {
       percentMatch: result.percent_match,
       masterId: this.currentTemplateId || 'Unknown',
-      timestamp: new Date(parseFloat(result.timestamp) * 1000).toLocaleTimeString('en-US', { 
-        hour12: false, 
-        hour: '2-digit', 
-        minute: '2-digit', 
-        second: '2-digit' 
-      }),
+      timestamp,
       instructions: {
-        moveRight: result.position_offset[0] || 0,
-        moveUp: -(result.position_offset[1] || 0), // Invert Y for UI
-        rotateCCW: result.rotation_offset || 0,
-        moveCloser: result.scale_factor ? (1 - result.scale_factor) * 100 : 0
+        moveRight,
+        moveUp,
+        rotateCCW: rotate,
+        moveCloser
       }
     };
   }
