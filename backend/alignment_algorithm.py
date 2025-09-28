@@ -28,6 +28,7 @@ class AlignmentMethod(Enum):
 @dataclass
 class AlignmentResult:
     """Result of alignment detection"""
+    success: bool
     percent_match: float
     confidence: float
     method_used: str
@@ -316,6 +317,7 @@ class AdvancedAlignmentDetector:
         best_result = max(results, key=lambda x: x[0].confidence)[0]
         
         return AlignmentResult(
+            success=weighted_match >= 50,  # Consider successful if match >= 50%
             percent_match=weighted_match,
             confidence=weighted_confidence,
             method_used="hybrid",
@@ -389,6 +391,7 @@ class AdvancedAlignmentDetector:
                              template_center[1] - img_center[1])
             
             return AlignmentResult(
+                success=best_match >= 0.5,  # Consider successful if match >= 50%
                 percent_match=best_match * 100,
                 confidence=best_match,
                 method_used="template_matching_enhanced",
@@ -520,6 +523,7 @@ class AdvancedAlignmentDetector:
             rotation_offset = ((rotation_offset + 180) % 360) - 180
             
             return AlignmentResult(
+                success=percent_match >= 50,  # Consider successful if match >= 50%
                 percent_match=percent_match,
                 confidence=match_ratio,
                 method_used="sift_features_enhanced",
@@ -589,6 +593,7 @@ class AdvancedAlignmentDetector:
             percent_match = max(0, 100 * (1 - avg_distance / max_distance))
             
             return AlignmentResult(
+                success=percent_match >= 50,  # Consider successful if match >= 50%
                 percent_match=percent_match,
                 confidence=len(matches) / max(len(corners1), len(corners2)),
                 method_used="harris_corners",
@@ -662,6 +667,7 @@ class AdvancedAlignmentDetector:
             rotation_offset = np.arctan2(homography[1, 0], homography[0, 0]) * 180 / np.pi
             
             return AlignmentResult(
+                success=percent_match >= 50,  # Consider successful if match >= 50%
                 percent_match=percent_match,
                 confidence=match_ratio,
                 method_used="orb_features",

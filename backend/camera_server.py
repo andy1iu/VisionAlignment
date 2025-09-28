@@ -626,6 +626,9 @@ async def get_template(template_id: str):
             "created_at": template.created_at
         }
         
+    except HTTPException:
+        # Re-raise HTTP exceptions (like 404) as-is
+        raise
     except Exception as e:
         logger.error(f"Failed to get template {template_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
