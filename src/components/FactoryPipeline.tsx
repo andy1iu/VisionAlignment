@@ -205,8 +205,8 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
     const handleAlignmentResult = (result: any) => {
       setNodes(currentNodes =>
         currentNodes.map(node => {
-          // Match by current template ID since the service tracks this
-          if (node.templateId && alignmentService.getCurrentTemplateId() === node.templateId) {
+          // Update the node that matches the current template ID
+          if (node.templateId === alignmentService.getCurrentTemplateId()) {
             const alignmentData = alignmentService.convertToUIFormat(result);
             const newValue = Math.round(alignmentData.percentMatch);
             const newEfficiency = alignmentData.percentMatch;
