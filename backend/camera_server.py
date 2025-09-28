@@ -30,6 +30,15 @@ except ImportError:
     PYPYLON_AVAILABLE = False
     print("Warning: PyPylon not available. Install with: pip install pypylon")
 
+# Import alignment detector
+try:
+    from alignment_algorithm import alignment_detector, AlignmentMethod
+    ALIGNMENT_AVAILABLE = True
+    print("✓ Alignment algorithm is available")
+except ImportError as e:
+    ALIGNMENT_AVAILABLE = False
+    print(f"Warning: Alignment algorithm not available: {e}")
+
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -550,6 +559,172 @@ async def update_camera_settings(settings: Dict[str, Any]):
     except Exception as e:
         logger.error(f"Failed to update settings: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+# Alignment API endpoints
+@app.get("/alignment/methods")
+async def get_alignment_methods():
+    """Get available alignment detection methods"""
+    return {
+        "methods": [
+            {
+                "id": "orb",
+                "name": "ORB Feature Matching",
+                "description": "Fast ORB feature detection and matching"
+            },
+            {
+                "id": "sift",
+                "name": "SIFT Feature Matching", 
+                "description": "Scale-Invariant Feature Transform"
+            },
+            {
+                "id": "template",
+                "name": "Template Matching",
+                "description": "OpenCV template matching"
+            },
+            {
+                "id": "hybrid",
+                "name": "Hybrid Method",
+                "description": "Combination of ORB and template matching"
+            }
+        ]
+    }
+
+@app.get("/alignment/templates")
+async def get_templates():
+    """Get list of available templates"""
+    if not ALIGNMENT_AVAILABLE:
+        return []
+    
+    try:
+        template_ids = list(alignment_detector.master_templates.keys())
+        return template_ids
+    except Exception as e:
+        logger.error(f"Failed to get templates: {e}")
+        return []
+
+@app.post("/alignment/template")
+async def add_template(template_data: Dict[str, Any]):
+    """Add a new template"""
+    if not ALIGNMENT_AVAILABLE:
+        raise HTTPException(status_code=503, detail="Alignment algorithm not available")
+    
+    try:
+        template_id = template_data.get("template_id")
+        image_data = template_data.get("image_data")
+        metadata = template_data.get("metadata", {})
+        
+        if not template_id or not image_data:
+            raise HTTPException(status_code=400, detail="template_id and image_data are required")
+        
+        # Decode base64 image
+        import base64
+        image_bytes = base64.b64decode(image_data)
+        nparr = np.frombuffer(image_bytes, np.uint8)
+        image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        
+        if image is None:
+            raise HTTPException(status_code=400, detail="Invalid image data")
+        
+        # Add template to detector
+        success = alignment_detector.add_master_template(template_id, image, metadata)
+        
+        if success:
+            return {"success": True, "message": f"Template {template_id} added successfully"}
+        else:
+            raise HTTPException(status_code=500, detail="Failed to add template")
+            
+    except Exception as e:
+        logger.error(f"Failed to add template: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/alignment/detect")
+async def detect_alignment(request: Dict[str, Any]):
+    """Perform alignment detection"""
+    if not ALIGNMENT_AVAILABLE:
+        return {
+            "success": False,
+            "percent_match": 0,
+            "confidence": 0,
+            "method_used": "none",
+            "position_offset": [0, 0],
+            "rotation_offset": 0,
+            "scale_factor": 1.0,
+            "instructions": {},
+            "keypoints_matched": 0,
+            "processing_time": 0,
+            "timestamp": time.time(),
+            "error": "Alignment algorithm not available"
+        }
+    
+    try:
+        template_id = request.get("template_id")
+        method = request.get("method", "hybrid")
+        
+        if not template_id:
+            raise HTTPException(status_code=400, detail="template_id is required")
+        
+        # Get current camera frame
+        frame = camera_manager.grab_frame()
+        if frame is None:
+            raise HTTPException(status_code=404, detail="No camera frame available")
+        
+        # Perform alignment detection
+        method_enum = AlignmentMethod.HYBRID
+        if method == "orb":
+            method_enum = AlignmentMethod.ORB
+        elif method == "sift":
+            method_enum = AlignmentMethod.SIFT
+        elif method == "template":
+            method_enum = AlignmentMethod.TEMPLATE_MATCHING
+        
+        result = alignment_detector.detect_alignment(frame, template_id, method_enum)
+        
+        if result is None:
+            return {
+                "success": False,
+                "percent_match": 0,
+                "confidence": 0,
+                "method_used": method,
+                "position_offset": [0, 0],
+                "rotation_offset": 0,
+                "scale_factor": 1.0,
+                "instructions": {},
+                "keypoints_matched": 0,
+                "processing_time": 0,
+                "timestamp": time.time(),
+                "error": "No alignment detected"
+            }
+        
+        return {
+            "success": result.success,
+            "percent_match": result.percent_match,
+            "confidence": result.confidence,
+            "method_used": result.method_used,
+            "position_offset": result.position_offset,
+            "rotation_offset": result.rotation_offset,
+            "scale_factor": result.scale_factor,
+            "instructions": result.instructions,
+            "keypoints_matched": result.keypoints_matched,
+            "processing_time": result.processing_time,
+            "timestamp": result.timestamp
+        }
+        
+    except Exception as e:
+        logger.error(f"Alignment detection failed: {e}")
+        return {
+            "success": False,
+            "percent_match": 0,
+            "confidence": 0,
+            "method_used": method,
+            "position_offset": [0, 0],
+            "rotation_offset": 0,
+            "scale_factor": 1.0,
+            "instructions": {},
+            "keypoints_matched": 0,
+            "processing_time": 0,
+            "timestamp": time.time(),
+            "error": str(e)
+        }
 
 @app.on_event("shutdown")
 async def shutdown_event():

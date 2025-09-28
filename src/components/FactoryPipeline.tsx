@@ -180,6 +180,7 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
   }, [showAlignmentView]);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [availableTemplates, setAvailableTemplates] = useState<string[]>([]);
+  const [isCapturingTemplate, setIsCapturingTemplate] = useState(false);
   
   const svgRef = useRef<SVGSVGElement>(null);
   const { transform, resetZoom } = usePanZoom(svgRef);
@@ -189,9 +190,11 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
     const loadTemplates = async () => {
       try {
         const templates = await alignmentService.getTemplates();
+        console.log('Templates from backend:', templates);
         setAvailableTemplates(templates);
       } catch (error) {
-        console.error('Failed to load templates:', error);
+        console.error('Failed to load templates from backend:', error);
+        setAvailableTemplates([]);
       }
     };
     loadTemplates();
@@ -229,15 +232,31 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
     };
   }, []);
 
-  // Start alignment detection for the first camera station when component mounts
+  // Start alignment detection for the first camera station when templates are available
   useEffect(() => {
     const startAlignmentDetection = async () => {
-      const firstCameraStation = nodes.find(node => node.type === 'camera-station' && node.templateId);
-      if (firstCameraStation && availableTemplates.length > 0) {
+      // Find a camera station that has a template ID that exists in available templates
+      const cameraStation = nodes.find(node => 
+        node.type === 'camera-station' && 
+        node.templateId && 
+        availableTemplates.includes(node.templateId)
+      );
+      
+      if (cameraStation) {
         try {
-          await alignmentService.startContinuousDetection(firstCameraStation.templateId!, 'hybrid', 2000);
+          console.log(`Starting alignment detection for ${cameraStation.id} with template ${cameraStation.templateId}`);
+          await alignmentService.startContinuousDetection(cameraStation.templateId!, 'hybrid', 2000);
         } catch (error) {
-          console.error(`Failed to start alignment detection for ${firstCameraStation.id}:`, error);
+          console.error(`Failed to start alignment detection for ${cameraStation.id}:`, error);
+        }
+      } else if (availableTemplates.length > 0) {
+        // If no camera station has a matching template, use the first available template
+        const firstTemplate = availableTemplates[0];
+        console.log(`Starting alignment detection with first available template: ${firstTemplate}`);
+        try {
+          await alignmentService.startContinuousDetection(firstTemplate, 'hybrid', 2000);
+        } catch (error) {
+          console.error(`Failed to start alignment detection with template ${firstTemplate}:`, error);
         }
       }
     };
@@ -249,7 +268,7 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
     return () => {
       alignmentService.stopContinuousDetection();
     };
-  }, [availableTemplates]);
+  }, [availableTemplates, nodes]);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -312,17 +331,60 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
     return node;
   }, [nodes, selectedNodeId]);
 
+  const captureTemplate = async (templateId: string) => {
+    setIsCapturingTemplate(true);
+    try {
+      // Get current camera frame from the backend
+      const response = await fetch('http://localhost:8000/camera/frame');
+      if (!response.ok) {
+        throw new Error('Failed to get camera frame');
+      }
+      
+      const frameData = await response.json();
+      const imageData = frameData.frame; // Base64 encoded image
+      
+      // Send template to backend
+      const success = await alignmentService.addTemplate(templateId, imageData, {
+        description: `Template for ${templateId}`,
+        created_at: new Date().toISOString()
+      });
+      
+      if (success) {
+        console.log(`Template ${templateId} captured and saved successfully`);
+        // Reload templates
+        const templates = await alignmentService.getTemplates();
+        setAvailableTemplates(templates);
+      } else {
+        console.error(`Failed to save template ${templateId}`);
+      }
+    } catch (error) {
+      console.error('Failed to capture template:', error);
+    } finally {
+      setIsCapturingTemplate(false);
+    }
+  };
+
   const switchToCameraStation = async (nodeId: string) => {
     const node = nodes.find(n => n.id === nodeId);
     if (node?.type === 'camera-station' && node.templateId) {
-      // Stop current detection
-      alignmentService.stopContinuousDetection();
-      
-      // Start detection for the selected camera station
-      try {
-        await alignmentService.startContinuousDetection(node.templateId, 'hybrid', 2000);
-      } catch (error) {
-        console.error(`Failed to start alignment detection for ${node.id}:`, error);
+      // Check if the template exists in available templates
+      if (availableTemplates.includes(node.templateId)) {
+        // Stop current detection
+        alignmentService.stopContinuousDetection();
+        
+        // Start detection for the selected camera station
+        try {
+          console.log(`Switching to camera station: ${nodeId} with template: ${node.templateId}`);
+          await alignmentService.startContinuousDetection(node.templateId, 'hybrid', 2000);
+        } catch (error) {
+          console.error(`Failed to start alignment detection for ${node.id}:`, error);
+        }
+      } else {
+        console.warn(`Template ${node.templateId} not available in backend for camera station ${nodeId}`);
+        // Offer to capture template
+        if (confirm(`Template ${node.templateId} not found. Would you like to capture it from the current camera frame?`)) {
+          await captureTemplate(node.templateId);
+        }
       }
     }
   };
@@ -458,8 +520,8 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
                   <Camera size={20} />
                 </div>
                 <div className="stat-content">
-                  <div className="stat-value">12</div>
-                  <div className="stat-label">Active Cameras</div>
+                  <div className="stat-value">{availableTemplates.length}</div>
+                  <div className="stat-label">Templates</div>
                 </div>
               </div>
             </div>
@@ -497,13 +559,25 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
                 <Camera size={16} />
                 Camera Control
               </button>
+              <button 
+                className="action-btn"
+                onClick={() => {
+                  const templateId = prompt('Enter template ID:');
+                  if (templateId) {
+                    captureTemplate(templateId);
+                  }
+                }}
+                disabled={isCapturingTemplate}
+              >
+                <Camera size={16} />
+                {isCapturingTemplate ? 'Capturing...' : 'Capture Template'}
+              </button>
             </div>
           </div>
         </div>
       </div>
       
       {/* Alignment View Overlay */}
-      {console.log('Rendering overlay check:', { showAlignmentView, selectedNodeId, selectedNodeType: selectedNode?.type })}
       <AnimatePresence>
         {showAlignmentView && selectedNode?.type === 'camera-station' && (
           <motion.div 
