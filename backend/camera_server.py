@@ -711,6 +711,7 @@ async def detect_alignment(request: Dict[str, Any]):
         result = alignment_detector.detect_alignment(frame, template_id, method_enum)
         
         if result is None:
+            logger.warning(f"No alignment detected for template {template_id} using method {method}")
             return {
                 "success": False,
                 "percent_match": 0.0,
@@ -726,27 +727,31 @@ async def detect_alignment(request: Dict[str, Any]):
                 "error": "No alignment detected"
             }
         
-        return {
+        # Round numeric values to 2 decimal places
+        response = {
             "success": bool(result.success),
-            "percent_match": float(result.percent_match),
-            "confidence": float(result.confidence),
+            "percent_match": round(float(result.percent_match), 2),
+            "confidence": round(float(result.confidence), 2),
             "method_used": str(result.method_used),
-            "position_offset": [float(result.position_offset[0]), float(result.position_offset[1])],
-            "rotation_offset": float(result.rotation_offset),
-            "scale_factor": float(result.scale_factor),
-            "instructions": {k: float(v) for k, v in result.instructions.items()},
+            "position_offset": [round(float(result.position_offset[0]), 2), round(float(result.position_offset[1]), 2)],
+            "rotation_offset": round(float(result.rotation_offset), 2),
+            "scale_factor": round(float(result.scale_factor), 2),
+            "instructions": {k: round(float(v), 2) for k, v in result.instructions.items()},
             "keypoints_matched": int(result.keypoints_matched),
-            "processing_time": float(result.processing_time),
+            "processing_time": round(float(result.processing_time), 2),
             "timestamp": str(result.timestamp)
         }
         
+        logger.info(f"Alignment detection completed: {response['success']}, match: {response['percent_match']}%, method: {response['method_used']}")
+        return response
+        
     except Exception as e:
-        logger.error(f"Alignment detection failed: {e}")
+        logger.error(f"Alignment detection failed for template {request.get('template_id', 'unknown')}: {e}")
         return {
             "success": False,
             "percent_match": 0.0,
             "confidence": 0.0,
-            "method_used": str(method),
+            "method_used": str(request.get("method", "unknown")),
             "position_offset": [0.0, 0.0],
             "rotation_offset": 0.0,
             "scale_factor": 1.0,
