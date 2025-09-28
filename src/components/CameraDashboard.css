@@ -1,0 +1,504 @@
+.camera-dashboard {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: #f8f9fa;
+  overflow: hidden;
+}
+
+.camera-dashboard.fullscreen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1000;
+  background: #000;
+}
+
+.dashboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background: white;
+  border-bottom: 1px solid #e8eaed;
+  box-shadow: 0 1px 3px 0 rgba(60, 64, 67, 0.1);
+  min-height: 60px;
+  position: relative;
+  z-index: 100;
+}
+
+.dashboard-title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #202124;
+}
+
+.back-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background: #f8f9fa;
+  border: 1px solid #e8eaed;
+  border-radius: 6px;
+  color: #5f6368;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  width: 32px;
+  height: 32px;
+}
+
+.back-button:hover {
+  background: #e8eaed;
+  color: #1a73e8;
+  border-color: #dadce0;
+  transform: translateX(-1px);
+}
+
+.ford-logo {
+  display: flex;
+  align-items: center;
+  padding: 8px 16px;
+  background: #003478;
+  border-radius: 4px;
+}
+
+.logo-text {
+  font-size: 16px;
+  font-weight: 700;
+  color: white;
+  letter-spacing: 2px;
+  font-family: 'Arial', sans-serif;
+}
+
+.camera-stats {
+  display: flex;
+  gap: 12px;
+  margin-left: 16px;
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #5f6368;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 8px;
+  background: #f8f9fa;
+  border-radius: 4px;
+  border: 1px solid #e8eaed;
+}
+
+.dashboard-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.view-controls {
+  display: flex;
+  background: #f1f3f4;
+  border-radius: 8px;
+  padding: 4px;
+  gap: 4px;
+}
+
+.view-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  color: #5f6368;
+}
+
+.view-button:hover {
+  background: #e8eaed;
+  color: #202124;
+}
+
+.view-button.active {
+  background: white;
+  color: #1a73e8;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.control-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: #1a73e8;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.control-button:hover:not(:disabled) {
+  background: #1557b0;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(26, 115, 232, 0.3);
+}
+
+.control-button:disabled {
+  background: #f1f3f4;
+  color: #9aa0a6;
+  cursor: not-allowed;
+}
+
+.control-button.start {
+  background: #34a853;
+  color: white;
+  border-color: #34a853;
+}
+
+.control-button.start:hover:not(:disabled) {
+  background: #2d8f47;
+  border-color: #2d8f47;
+}
+
+.control-button.stop {
+  background: #ea4335;
+  color: white;
+  border-color: #ea4335;
+}
+
+.control-button.stop:hover:not(:disabled) {
+  background: #d33b2c;
+  border-color: #d33b2c;
+}
+
+.control-button.secondary {
+  background: #f8f9fa;
+  color: #5f6368;
+}
+
+.control-button.secondary:hover:not(:disabled) {
+  background: #e8eaed;
+  color: #202124;
+}
+
+.dashboard-content {
+  flex: 1;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.camera-container {
+  display: grid;
+  gap: 24px;
+  height: 100%;
+}
+
+.camera-container.grid {
+  grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+}
+
+.camera-container.list {
+  grid-template-columns: 1fr;
+}
+
+.camera-card {
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border: 2px solid transparent;
+}
+
+.camera-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.camera-card.selected {
+  border-color: #1a73e8;
+  box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.1);
+}
+
+.camera-card.active {
+  border-color: #34a853;
+  box-shadow: 0 0 0 3px rgba(52, 168, 83, 0.1);
+}
+
+.camera-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 16px 20px;
+  border-bottom: 1px solid #f1f3f4;
+}
+
+.camera-info h3 {
+  font-size: 16px;
+  font-weight: 600;
+  color: #202124;
+  margin: 0 0 4px 0;
+}
+
+.camera-location {
+  font-size: 14px;
+  color: #5f6368;
+  margin: 0;
+}
+
+.camera-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.status-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0% { opacity: 1; }
+  50% { opacity: 0.5; }
+  100% { opacity: 1; }
+}
+
+.status-text {
+  font-size: 12px;
+  font-weight: 500;
+  color: #5f6368;
+}
+
+.camera-preview {
+  position: relative;
+  height: 200px;
+  background: #f8f9fa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.live-feed {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.live-indicator {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: rgba(234, 67, 53, 0.9);
+  border-radius: 4px;
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.pulse-dot {
+  width: 6px;
+  height: 6px;
+  background: white;
+  border-radius: 50%;
+  animation: pulse 1s infinite;
+}
+
+.preview-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #9aa0a6;
+}
+
+.preview-placeholder span {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.placeholder-icon {
+  font-size: 48px;
+  opacity: 0.6;
+}
+
+.camera-controls {
+  display: flex;
+  gap: 8px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #f1f3f4;
+}
+
+.camera-details {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background: #f8f9fa;
+}
+
+.detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.detail-label {
+  font-size: 11px;
+  color: #5f6368;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.detail-value {
+  font-size: 13px;
+  color: #202124;
+  font-weight: 600;
+}
+
+.spinning {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Camera Alignment View */
+.camera-alignment-view {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.camera-alignment-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  background: white;
+  border-bottom: 1px solid #e8eaed;
+  box-shadow: 0 1px 3px 0 rgba(60, 64, 67, 0.1);
+}
+
+.back-to-grid-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: #f8f9fa;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #5f6368;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.back-to-grid-button:hover {
+  background: #e8eaed;
+  color: #1a73e8;
+  transform: translateX(-1px);
+}
+
+.camera-alignment-header h2 {
+  font-size: 18px;
+  font-weight: 600;
+  color: #202124;
+  margin: 0;
+}
+
+/* Mobile responsive */
+@media (max-width: 768px) {
+  .dashboard-header {
+    padding: 12px 16px;
+    flex-direction: column;
+    gap: 12px;
+    align-items: stretch;
+  }
+  
+  .dashboard-title {
+    font-size: 18px;
+  }
+  
+  .camera-stats {
+    margin-left: 0;
+    justify-content: center;
+  }
+  
+  .dashboard-controls {
+    justify-content: center;
+  }
+  
+  .dashboard-content {
+    padding: 16px;
+  }
+  
+  .camera-container.grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .camera-preview {
+    height: 150px;
+  }
+  
+  .camera-controls {
+    flex-direction: column;
+  }
+  
+  .camera-details {
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+/* Fullscreen mode */
+.camera-dashboard.fullscreen .dashboard-content {
+  padding: 0;
+}
+
+.camera-dashboard.fullscreen .camera-container.grid {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+  padding: 16px;
+}
+
+.camera-dashboard.fullscreen .camera-card {
+  background: #1a1a1a;
+  color: white;
+}
+
+.camera-dashboard.fullscreen .camera-header {
+  border-bottom-color: #333;
+}
+
+.camera-dashboard.fullscreen .camera-details {
+  background: #2a2a2a;
+}

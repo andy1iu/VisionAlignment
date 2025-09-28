@@ -1,0 +1,128 @@
+.health-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 300px;
+}
+
+.health-header {
+  padding: 0 0 12px 0;
+  border-bottom: none;
+  background: transparent;
+}
+
+.health-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #202124;
+}
+
+.health-icon {
+  font-size: 18px;
+}
+
+.health-indicators {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.health-indicator {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #f8f9fa;
+  border-radius: 8px;
+  border: 1px solid #e8eaed;
+  transition: all 0.2s ease;
+}
+
+.health-indicator:hover {
+  background: #f1f3f4;
+  transform: translateY(-1px);
+  box-shadow: 0 1px 2px 0 rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+}
+
+.indicator-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px 0 rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+  flex-shrink: 0;
+  color: #5f6368;
+}
+
+.indicator-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.indicator-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #202124;
+}
+
+.indicator-status {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.indicator-status-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.health-summary {
+  padding: 16px 20px;
+  border-top: 1px solid #e8eaed;
+  background: #f8f9fa;
+}
+
+.summary-text {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.summary-good {
+  color: #137333;
+}
+
+.summary-warning {
+  color: #ea8600;
+}
+
+@media (max-width: 768px) {
+  .health-panel {
+    min-width: auto;
+    width: 100%;
+  }
+  
+  .health-indicators {
+    padding: 16px;
+    gap: 8px;
+  }
+  
+  .health-indicator {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  
+  .indicator-icon {
+    width: 32px;
+    height: 32px;
+  }
+}

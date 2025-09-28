@@ -1,0 +1,120 @@
+import React from 'react'
+import TopBar from './TopBar'
+import CameraPanel from './CameraPanel'
+import GuidancePanel from './GuidancePanel'
+import AuditTrail, { AuditEntry } from './AuditTrail'
+import AlertSystem, { Alert } from './AlertSystem'
+import SMSSettings from './SMSSettings'
+
+interface AlignmentData {
+  percentMatch: number
+  masterId: string
+  timestamp: string
+  instructions: {
+    moveRight: number
+    moveUp: number
+    rotateCCW: number
+    moveCloser: number
+  }
+}
+
+interface AlignmentViewProps {
+  alignmentData: AlignmentData
+  isLiveView: boolean
+  auditEntries: AuditEntry[]
+  alerts: Alert[]
+  showSMSSettings: boolean
+  onToggleView: () => void
+  onClearAuditHistory: () => void
+  onExportAuditHistory: () => void
+  onAcknowledgeAlert: (alertId: string) => void
+  onDismissAlert: (alertId: string) => void
+  onSendNotification: (alert: Alert) => void
+  onToggleSound: () => void
+  onOpenSMSSettings: () => void
+  onCloseSMSSettings: () => void
+  onOpenDashboard: () => void
+  onBackToGrid?: () => void
+}
+
+const AlignmentView: React.FC<AlignmentViewProps> = ({
+  alignmentData,
+  isLiveView,
+  auditEntries,
+  alerts,
+  showSMSSettings,
+  onToggleView,
+  onClearAuditHistory,
+  onExportAuditHistory,
+  onAcknowledgeAlert,
+  onDismissAlert,
+  onSendNotification,
+  onToggleSound,
+  onOpenSMSSettings,
+  onCloseSMSSettings,
+  onOpenDashboard,
+  onBackToGrid
+}) => {
+  const getMatchStatus = (percent: number) => {
+    if (percent >= 90) return 'aligned'
+    if (percent >= 70) return 'acceptable'
+    return 'misaligned'
+  }
+
+  return (
+    <div className="app">
+      <TopBar 
+        percentMatch={alignmentData.percentMatch}
+        masterId={alignmentData.masterId}
+        timestamp={alignmentData.timestamp}
+        status={getMatchStatus(alignmentData.percentMatch)}
+        onOpenDashboard={onOpenDashboard}
+        onBackToGrid={onBackToGrid}
+      />
+      
+      <div className="main-content">
+        <div className="left-panel">
+          <CameraPanel 
+            isLiveView={isLiveView}
+            onToggleView={onToggleView}
+            morphValue={0}
+            percentMatch={alignmentData.percentMatch}
+          />
+        </div>
+        
+        <div className="right-panel">
+          <GuidancePanel instructions={alignmentData.instructions} />
+        </div>
+      </div>
+
+      <div className="bottom-panel">
+        <div className="bottom-left">
+          <AuditTrail 
+            entries={auditEntries}
+            onClearHistory={onClearAuditHistory}
+            onExportHistory={onExportAuditHistory}
+          />
+        </div>
+        
+        <div className="bottom-right">
+          <AlertSystem 
+            alerts={alerts}
+            onAcknowledgeAlert={onAcknowledgeAlert}
+            onDismissAlert={onDismissAlert}
+            onSendNotification={onSendNotification}
+            soundEnabled={true}
+            onToggleSound={onToggleSound}
+            onOpenSMSSettings={onOpenSMSSettings}
+          />
+        </div>
+      </div>
+
+      <SMSSettings 
+        isOpen={showSMSSettings}
+        onClose={onCloseSMSSettings}
+      />
+    </div>
+  )
+}
+
+export default AlignmentView
