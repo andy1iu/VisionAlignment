@@ -689,29 +689,25 @@ async def detect_alignment(request: Dict[str, Any]):
     
     try:
         template_id = request.get("template_id")
-        method = request.get("method", "hybrid")
+        method = "template"  # Always use template matching method
         
         if not template_id:
             raise HTTPException(status_code=400, detail="template_id is required")
+        
+        logger.info(f"Starting alignment detection for template {template_id} using method {method}")
         
         # Get current camera frame
         frame = camera_manager.grab_frame()
         if frame is None:
             raise HTTPException(status_code=404, detail="No camera frame available")
         
-        # Perform alignment detection
-        method_enum = AlignmentMethod.HYBRID
-        if method == "orb":
-            method_enum = AlignmentMethod.ORB
-        elif method == "sift":
-            method_enum = AlignmentMethod.SIFT
-        elif method == "template":
-            method_enum = AlignmentMethod.TEMPLATE_MATCHING
+        # Perform alignment detection using template matching
+        method_enum = AlignmentMethod.TEMPLATE_MATCHING
         
         result = alignment_detector.detect_alignment(frame, template_id, method_enum)
         
         if result is None:
-            logger.warning(f"No alignment detected for template {template_id} using method {method}")
+            logger.warning(f"No alignment detected for template {template_id} using method {method} - check template quality or try different method")
             return {
                 "success": False,
                 "percent_match": 0.0,
@@ -742,7 +738,9 @@ async def detect_alignment(request: Dict[str, Any]):
             "timestamp": str(result.timestamp)
         }
         
-        logger.info(f"Alignment detection completed: {response['success']}, match: {response['percent_match']}%, method: {response['method_used']}")
+        logger.info(f"Alignment detection completed: {response['success']}, match: {response['percent_match']}%, method: {response['method_used']}, "
+                   f"position: {response['position_offset']}, rotation: {response['rotation_offset']}°, scale: {response['scale_factor']}, "
+                   f"keypoints: {response['keypoints_matched']}, processing_time: {response['processing_time']}ms")
         return response
         
     except Exception as e:
