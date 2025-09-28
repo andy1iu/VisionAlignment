@@ -28,6 +28,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   const [isCameraConnected, setIsCameraConnected] = useState(false)
   const [isCapturing, setIsCapturing] = useState(false)
   const [isCapturingTemplate, setIsCapturingTemplate] = useState(false)
+  const [isLoadingTemplate, setIsLoadingTemplate] = useState(false)
   const [cameraSettings] = useState<CameraConfig>({
     width: 1280,
     height: 720,
@@ -158,11 +159,42 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     }
   }
 
-  const openSnapshot = () => {
+  const openSnapshot = async () => {
     if (!streamUrl) {
       return
     }
 
+    // First try to get the stored template from backend if templateId is available
+    if (templateId) {
+      setIsLoadingTemplate(true);
+      try {
+        const templateData = await alignmentService.getTemplate(templateId);
+        if (templateData) {
+          const templateImage = `data:image/jpeg;base64,${templateData.image_data}`;
+          setSnapshot(templateImage);
+          setShowSnapshot(true);
+          console.log(`Showing stored template: ${templateId}`);
+          return;
+        } else {
+          console.log(`Template ${templateId} not found in backend, showing current frame`);
+          // If template doesn't exist, show current camera frame
+          const frameResponse = await fetch('http://localhost:8000/camera/frame');
+          if (frameResponse.ok) {
+            const frameData = await frameResponse.json();
+            const templateImage = `data:image/jpeg;base64,${frameData.frame}`;
+            setSnapshot(templateImage);
+            setShowSnapshot(true);
+            return;
+          }
+        }
+      } catch (error) {
+        console.error('Failed to get template from backend:', error);
+      } finally {
+        setIsLoadingTemplate(false);
+      }
+    }
+
+    // Fallback to local snapshot
     const latest = baslerCameraService.getMasterSnapshot(streamUrl)
     if (latest) {
       setSnapshot(latest)
@@ -188,10 +220,17 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
             <button
               className="snapshot-button secondary"
               onClick={openSnapshot}
-              disabled={!snapshot}
+              disabled={(!snapshot && !templateId) || isLoadingTemplate}
             >
               <Eye size={16} />
-              <span>View Master</span>
+              <span>
+                {isLoadingTemplate 
+                  ? 'Loading...' 
+                  : templateId 
+                    ? `View Template (${templateId})` 
+                    : 'View Master'
+                }
+              </span>
             </button>
             <button
               className="snapshot-button"

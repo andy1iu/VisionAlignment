@@ -602,6 +602,34 @@ async def get_templates():
         logger.error(f"Failed to get templates: {e}")
         return []
 
+@app.get("/alignment/template/{template_id}")
+async def get_template(template_id: str):
+    """Get a specific template image"""
+    if not ALIGNMENT_AVAILABLE:
+        raise HTTPException(status_code=503, detail="Alignment algorithm not available")
+    
+    try:
+        if template_id not in alignment_detector.master_templates:
+            raise HTTPException(status_code=404, detail="Template not found")
+        
+        template = alignment_detector.master_templates[template_id]
+        
+        # Convert image to base64
+        import base64
+        _, buffer = cv2.imencode('.jpg', template.image)
+        image_base64 = base64.b64encode(buffer).decode('utf-8')
+        
+        return {
+            "template_id": template_id,
+            "image_data": image_base64,
+            "metadata": template.metadata,
+            "created_at": template.created_at
+        }
+        
+    except Exception as e:
+        logger.error(f"Failed to get template {template_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 @app.post("/alignment/template")
 async def add_template(template_data: Dict[str, Any]):
     """Add a new template"""

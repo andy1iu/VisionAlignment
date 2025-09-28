@@ -84,6 +84,25 @@ class AlignmentService {
   }
 
   /**
+   * Get a specific template
+   */
+  async getTemplate(templateId: string): Promise<{ template_id: string; image_data: string; metadata: any; created_at: string } | null> {
+    try {
+      const response = await fetch(`${this.baseUrl}/alignment/template/${templateId}`);
+      if (!response.ok) {
+        if (response.status === 404) {
+          return null; // Template not found
+        }
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return await response.json();
+    } catch (error) {
+      console.error(`Failed to fetch template ${templateId}:`, error);
+      return null;
+    }
+  }
+
+  /**
    * Start continuous alignment detection
    */
   async startContinuousDetection(templateId: string, method: string = 'hybrid', intervalMs: number = 1000): Promise<boolean> {
