@@ -52,6 +52,7 @@ class BaslerCameraService {
   private callbacks = new Set<(frame: CameraFrame) => void>();
   private currentStreamUrl?: string;
   private masterSnapshots = new Map<string, string>();
+  private initializationPromise: Promise<boolean> | null = null;
 
   constructor() {
     this.setupCanvas();
@@ -63,14 +64,42 @@ class BaslerCameraService {
   }
 
   async initialize(config: CameraConfig = {}): Promise<boolean> {
+    const requestedStream = config.streamUrl;
+
+    // If the same stream is already initialized and connected, reuse it
+    if (requestedStream && requestedStream === this.currentStreamUrl && this.status.connected) {
+      console.log('[CameraService] Stream already initialized and connected:', requestedStream);
+      return true;
+    }
+
+    // If initialization is already in progress, wait for it
+    if (this.initializationPromise) {
+      console.log('[CameraService] Initialization already in progress, waiting...');
+      return this.initializationPromise;
+    }
+
+    // Create a new initialization promise
+    this.initializationPromise = this.performInitialization(config);
+
+    try {
+      const result = await this.initializationPromise;
+      return result;
+    } finally {
+      this.initializationPromise = null;
+    }
+  }
+
+  private async performInitialization(config: CameraConfig): Promise<boolean> {
     try {
       const requestedStream = config.streamUrl;
 
-      if (requestedStream && requestedStream === this.currentStreamUrl && this.status.connected) {
-        return true;
+      // Only dispose if we're changing streams
+      if (this.currentStreamUrl && this.currentStreamUrl !== requestedStream) {
+        console.log('[CameraService] Switching streams, disposing old stream');
+        await this.dispose();
       }
 
-      await this.dispose();
+      console.log('[CameraService] Initializing camera with stream:', requestedStream);
 
       // Initialize camera via backend API
       const response = await fetch(`${BACKEND_URL}/camera/initialize`, {
@@ -92,16 +121,16 @@ class BaslerCameraService {
       const result = await response.json();
       this.status = result.status;
       this.currentStreamUrl = config.streamUrl;
-      
+
       if (result.success) {
-        console.log('Basler camera initialized:', this.status.deviceInfo);
+        console.log('[CameraService] Camera initialized successfully:', this.status.deviceInfo);
         return true;
       } else {
-        console.error('Failed to initialize camera:', this.status.error);
+        console.error('[CameraService] Failed to initialize camera:', this.status.error);
         return false;
       }
     } catch (error) {
-      console.error('Failed to initialize Basler camera:', error);
+      console.error('[CameraService] Failed to initialize Basler camera:', error);
       this.status.error = error instanceof Error ? error.message : 'Unknown error';
       return false;
     }
@@ -138,33 +167,40 @@ class BaslerCameraService {
 
   private connectWebSocket() {
     try {
+      console.log('[CameraService] Connecting WebSocket to ws://localhost:8000/camera/stream');
       this.websocket = new WebSocket(`ws://localhost:8000/camera/stream`);
-      
+
+      this.websocket.onopen = () => {
+        console.log('[CameraService] WebSocket connection established');
+      };
+
       this.websocket.onmessage = (event) => {
         const data = JSON.parse(event.data);
-        
+
         if (data.type === 'frame') {
+          console.log('[CameraService] Received frame:', data.width, 'x', data.height);
           this.processFrame(data);
         } else if (data.type === 'error') {
-          console.error('Camera stream error:', data.message);
+          console.error('[CameraService] Camera stream error:', data.message);
         }
       };
 
       this.websocket.onclose = () => {
-        console.log('WebSocket connection closed');
+        console.log('[CameraService] WebSocket connection closed');
         this.websocket = null;
       };
 
       this.websocket.onerror = (error) => {
-        console.error('WebSocket error:', error);
+        console.error('[CameraService] WebSocket error:', error);
       };
     } catch (error) {
-      console.error('Failed to connect WebSocket:', error);
+      console.error('[CameraService] Failed to connect WebSocket:', error);
     }
   }
 
   private processFrame(frameData: any) {
     if (!this.canvas || !this.context || this.callbacks.size === 0) {
+      console.warn('[CameraService] Cannot process frame - missing canvas, context, or callbacks');
       return;
     }
 
@@ -172,6 +208,8 @@ class BaslerCameraService {
       // Create image from base64 data
       const img = new Image();
       img.onload = () => {
+        console.log('[CameraService] Image loaded, drawing to canvas:', frameData.width, 'x', frameData.height);
+
         // Set canvas dimensions
         this.canvas!.width = frameData.width;
         this.canvas!.height = frameData.height;
@@ -181,6 +219,8 @@ class BaslerCameraService {
 
         // Get image data
         const imageData = this.context!.getImageData(0, 0, this.canvas!.width, this.canvas!.height);
+
+        console.log('[CameraService] Sending frame to', this.callbacks.size, 'callback(s)');
 
         // Create frame object
         const frame: CameraFrame = {
@@ -198,10 +238,14 @@ class BaslerCameraService {
           }
         }
       };
-      
+
+      img.onerror = (error) => {
+        console.error('[CameraService] Failed to load image from base64:', error);
+      };
+
       img.src = `data:image/jpeg;base64,${frameData.data}`;
     } catch (error) {
-      console.error('Failed to process frame:', error);
+      console.error('[CameraService] Failed to process frame:', error);
     }
   }
 
@@ -234,21 +278,28 @@ class BaslerCameraService {
   }
 
   async subscribe(callback: (frame: CameraFrame) => void): Promise<() => void> {
+    console.log('[CameraService] Adding callback, total callbacks:', this.callbacks.size + 1);
     this.callbacks.add(callback)
 
     if (!this.isCapturing) {
+      console.log('[CameraService] Not capturing yet, starting capture...');
       const started = await this.beginCapture()
       if (!started) {
+        console.error('[CameraService] Failed to start capture');
         this.callbacks.delete(callback)
         throw new Error('Failed to start camera stream')
       }
+      console.log('[CameraService] Capture started successfully');
+    } else {
+      console.log('[CameraService] Already capturing, reusing existing stream');
     }
 
     return () => {
+      console.log('[CameraService] Removing callback, remaining:', this.callbacks.size - 1);
       this.callbacks.delete(callback)
-      if (this.callbacks.size === 0) {
-        this.endCapture()
-      }
+      // Don't stop capture when callbacks reach 0 - keep the camera running
+      // This prevents unnecessary stop/start cycles when components remount
+      console.log('[CameraService] Callback removed, keeping camera running for future subscribers');
     }
   }
 

@@ -1,5 +1,4 @@
 import React from 'react'
-import { motion } from 'framer-motion'
 import { Play, Pause, RotateCcw } from 'lucide-react'
 import './MorphSlider.css'
 
@@ -12,14 +11,14 @@ const MorphSlider: React.FC<MorphSliderProps> = ({ value, onChange }) => {
   const [isPlaying, setIsPlaying] = React.useState(false)
 
   React.useEffect(() => {
-    let interval: NodeJS.Timeout
+    let interval: ReturnType<typeof setInterval>
     if (isPlaying) {
       interval = setInterval(() => {
-        onChange(prev => (prev + 1) % 101)
+        onChange((value + 1) % 101)
       }, 50)
     }
     return () => clearInterval(interval)
-  }, [isPlaying, onChange])
+  }, [isPlaying, onChange, value])
 
   const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     onChange(parseInt(e.target.value))

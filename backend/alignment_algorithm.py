@@ -70,11 +70,11 @@ class AdvancedAlignmentDetector:
         return {
             "template_matching": {
                 "methods": [cv2.TM_CCOEFF_NORMED, cv2.TM_CCORR_NORMED],
-                "scale_range": (0.98, 1.02),  # Very narrow scale range for automotive precision
-                "scale_steps": 5,  # More scale steps for better accuracy
-                "rotation_range": (-30, 30),  # Focused rotation range for automotive
-                "rotation_steps": 120,  # Even finer rotation steps (0.25° resolution)
-                "min_threshold": 0.8  # Higher threshold for automotive quality
+                "scale_range": (0.5, 1.5),  # Wider scale range to detect larger misalignments
+                "scale_steps": 15,  # More scale steps for better accuracy across wider range
+                "rotation_range": (-45, 45),  # Wider rotation range to catch larger rotations
+                "rotation_steps": 180,  # Finer rotation steps (0.5° resolution)
+                "min_threshold": 0.3  # Lower threshold to detect even poorly aligned images
             },
             "sift": {
                 "max_features": 1000,  # More features for better accuracy
@@ -105,7 +105,7 @@ class AdvancedAlignmentDetector:
                     "harris_corners": 0.2,
                     "orb_features": 0.1
                 },
-                "min_confidence": 0.6
+                "min_confidence": 0.2  # Lower confidence threshold to detect misaligned images
             }
         }
     
@@ -312,12 +312,12 @@ class AdvancedAlignmentDetector:
         total_weight = sum(weight for _, weight in results)
         weighted_match = sum(result.percent_match * weight for result, weight in results) / total_weight
         weighted_confidence = sum(result.confidence * weight for result, weight in results) / total_weight
-        
+
         # Use the result with highest confidence for position/rotation data
         best_result = max(results, key=lambda x: x[0].confidence)[0]
-        
+
         return AlignmentResult(
-            success=weighted_match >= 50,  # Consider successful if match >= 50%
+            success=weighted_match >= 20,  # Lower threshold - consider successful if match >= 20%
             percent_match=weighted_match,
             confidence=weighted_confidence,
             method_used="hybrid",
@@ -391,7 +391,7 @@ class AdvancedAlignmentDetector:
                              template_center[1] - img_center[1])
             
             return AlignmentResult(
-                success=best_match >= 0.5,  # Consider successful if match >= 50%
+                success=best_match >= 0.2,  # Lower threshold - detect even poorly aligned images
                 percent_match=best_match * 100,
                 confidence=best_match,
                 method_used="template_matching_enhanced",
@@ -523,7 +523,7 @@ class AdvancedAlignmentDetector:
             rotation_offset = ((rotation_offset + 180) % 360) - 180
             
             return AlignmentResult(
-                success=percent_match >= 50,  # Consider successful if match >= 50%
+                success=percent_match >= 20,  # Lower threshold - consider successful if match >= 20%
                 percent_match=percent_match,
                 confidence=match_ratio,
                 method_used="sift_features_enhanced",
@@ -593,7 +593,7 @@ class AdvancedAlignmentDetector:
             percent_match = max(0, 100 * (1 - avg_distance / max_distance))
             
             return AlignmentResult(
-                success=percent_match >= 50,  # Consider successful if match >= 50%
+                success=percent_match >= 20,  # Lower threshold - consider successful if match >= 20%
                 percent_match=percent_match,
                 confidence=len(matches) / max(len(corners1), len(corners2)),
                 method_used="harris_corners",
@@ -667,7 +667,7 @@ class AdvancedAlignmentDetector:
             rotation_offset = np.arctan2(homography[1, 0], homography[0, 0]) * 180 / np.pi
             
             return AlignmentResult(
-                success=percent_match >= 50,  # Consider successful if match >= 50%
+                success=percent_match >= 20,  # Lower threshold - consider successful if match >= 20%
                 percent_match=percent_match,
                 confidence=match_ratio,
                 method_used="orb_features",
@@ -687,34 +687,34 @@ class AdvancedAlignmentDetector:
     def _generate_movement_instructions(self, result: AlignmentResult) -> Dict[str, float]:
         """Generate movement instructions based on alignment result"""
         instructions = {}
-        
+
         # Convert pixel offsets to movement instructions
-        # Assuming 1 pixel = 0.1mm for manufacturing precision
-        pixel_to_mm = 0.1
-        
+        # Increased conversion factor to show larger corrections for misaligned images
+        pixel_to_mm = 0.5  # Increased from 0.1mm to 0.5mm per pixel
+
         # Horizontal movement (moveRight)
         instructions['moveRight'] = -result.position_offset[0] * pixel_to_mm
-        
+
         # Vertical movement (moveUp) - note: Y axis is inverted in image coordinates
         instructions['moveUp'] = result.position_offset[1] * pixel_to_mm
-        
-        # Rotation (rotateCCW)
+
+        # Rotation (rotateCCW) - use actual rotation offset directly
         instructions['rotateCCW'] = -result.rotation_offset
-        
-        # Distance adjustment (moveCloser) - based on scale factor
-        if result.scale_factor < 0.95:
-            instructions['moveCloser'] = (1.0 - result.scale_factor) * 10  # Move closer
-        elif result.scale_factor > 1.05:
-            instructions['moveCloser'] = -(result.scale_factor - 1.0) * 10  # Move away
+
+        # Distance adjustment (moveCloser) - based on scale factor with wider threshold
+        if result.scale_factor < 0.85:  # Wider threshold from 0.95
+            instructions['moveCloser'] = (1.0 - result.scale_factor) * 50  # Increased multiplier from 10 to 50
+        elif result.scale_factor > 1.15:  # Wider threshold from 1.05
+            instructions['moveCloser'] = -(result.scale_factor - 1.0) * 50  # Increased multiplier from 10 to 50
         else:
             instructions['moveCloser'] = 0.0
-        
-        # Clamp values to reasonable ranges
-        instructions['moveRight'] = max(-50, min(50, instructions['moveRight']))
-        instructions['moveUp'] = max(-50, min(50, instructions['moveUp']))
-        instructions['rotateCCW'] = max(-30, min(30, instructions['rotateCCW']))
-        instructions['moveCloser'] = max(-20, min(20, instructions['moveCloser']))
-        
+
+        # Increase clamp ranges to allow larger corrections for misaligned images
+        instructions['moveRight'] = max(-200, min(200, instructions['moveRight']))  # Increased from ±50 to ±200
+        instructions['moveUp'] = max(-200, min(200, instructions['moveUp']))  # Increased from ±50 to ±200
+        instructions['rotateCCW'] = max(-45, min(45, instructions['rotateCCW']))  # Increased from ±30 to ±45
+        instructions['moveCloser'] = max(-100, min(100, instructions['moveCloser']))  # Increased from ±20 to ±100
+
         return instructions
     
     def save_templates(self, filepath: str) -> bool:

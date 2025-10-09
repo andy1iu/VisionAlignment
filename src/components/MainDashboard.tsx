@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import { motion } from 'framer-motion'
 import { 
   Camera, 
@@ -26,7 +26,6 @@ interface MainDashboardProps {
 const MainDashboard: React.FC<MainDashboardProps> = () => {
   const [currentView, setCurrentView] = useState<'overview' | 'cameras' | 'camera-view' | 'analytics' | 'pipeline' | 'users' | 'settings'>('overview')
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const [lastUpdate, setLastUpdate] = useState(new Date())
 
   const handleCameraSelect = (_cameraId: string) => {
     // Camera selection is handled within CameraDashboard component
@@ -41,17 +40,9 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
     setIsRefreshing(true)
     // Simulate refresh delay
     await new Promise(resolve => setTimeout(resolve, 1000))
-    setLastUpdate(new Date())
     setIsRefreshing(false)
   }
 
-  // Auto-refresh every 30 seconds
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setLastUpdate(new Date())
-    }, 30000)
-    return () => clearInterval(interval)
-  }, [])
 
   const dashboardItems = [
     {

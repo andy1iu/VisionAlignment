@@ -45,7 +45,7 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       id: 'camera-raw-materials',
       name: 'Raw Materials',
       location: 'Material Intake',
-      status: 'connected',
+      status: STREAM_URLS.rawMaterials ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.rawMaterials),
       config: { width: 1280, height: 720, fps: 30 },
       streamUrl: STREAM_URLS.rawMaterials
@@ -54,16 +54,16 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       id: 'camera-line1-main',
       name: 'Main View',
       location: 'Assembly Line 1',
-      status: 'connected',
+      status: STREAM_URLS.line1Main ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.line1Main),
       config: { width: 1280, height: 720, fps: 30 },
       streamUrl: STREAM_URLS.line1Main
     },
     {
       id: 'camera-line1-side',
-      name: 'Side View', 
+      name: 'Side View',
       location: 'Assembly Line 1',
-      status: 'connected',
+      status: STREAM_URLS.line1Side ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.line1Side),
       config: { width: 1280, height: 720, fps: 30 },
       streamUrl: STREAM_URLS.line1Side
@@ -71,8 +71,8 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
     {
       id: 'camera-line2-main',
       name: 'Main View',
-      location: 'Assembly Line 2', 
-      status: 'connected',
+      location: 'Assembly Line 2',
+      status: STREAM_URLS.line2Main ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.line2Main),
       config: { width: 1920, height: 1080, fps: 30 },
       streamUrl: STREAM_URLS.line2Main
@@ -81,7 +81,7 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       id: 'camera-line2-side',
       name: 'Side View',
       location: 'Assembly Line 2',
-      status: 'connected',
+      status: STREAM_URLS.line2Side ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.line2Side),
       config: { width: 1920, height: 1080, fps: 30 },
       streamUrl: STREAM_URLS.line2Side
@@ -90,7 +90,7 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       id: 'camera-finished-goods',
       name: 'Finished Goods',
       location: 'Outbound QA',
-      status: 'connected',
+      status: STREAM_URLS.finishedGoods ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.finishedGoods),
       config: { width: 1280, height: 720, fps: 30 },
       streamUrl: STREAM_URLS.finishedGoods

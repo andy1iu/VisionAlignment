@@ -221,7 +221,7 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
             const newValue = Math.round(alignmentData.percentMatch);
             const newEfficiency = alignmentData.percentMatch;
             
-            const updatedNode = {
+            const updatedNode: FactoryNode = {
               ...node,
               value: newValue,
               efficiency: newEfficiency,

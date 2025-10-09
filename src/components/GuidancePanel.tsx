@@ -1,11 +1,9 @@
 import React from 'react'
 import { motion } from 'framer-motion'
-import { 
-  ArrowRight, 
-  ArrowLeft, 
-  ArrowUp, 
-  ArrowDown, 
-  RotateCcw, 
+import {
+  ArrowRight,
+  ArrowUp,
+  RotateCcw,
   Move3D,
   Navigation
 } from 'lucide-react'
