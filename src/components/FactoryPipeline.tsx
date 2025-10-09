@@ -646,6 +646,7 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
                   onCloseSMSSettings={() => {}}
                   onOpenDashboard={() => {}}
                   onBackToGrid={() => setShowAlignmentView(false)}
+                  cameraId={selectedNode.id}
                   cameraStreamUrl={selectedNode.streamUrl}
                   useRealAlignment={true}
                   availableTemplates={availableTemplates}

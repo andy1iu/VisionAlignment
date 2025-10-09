@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from __future__ import annotations
 """
 Basler Camera Server using PyPylon
 This server provides a REST API to control Basler cameras and stream video frames
@@ -68,6 +69,43 @@ class CameraStatus(BaseModel):
     capturing: bool
     device_info: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
+
+DEFAULT_CAMERA_ID = "default"
+
+
+class CameraManagerRegistry:
+    """Registry for managing multiple camera manager instances."""
+
+    def __init__(self):
+        self._managers: Dict[str, BaslerCameraManager] = {}
+        self._lock = threading.Lock()
+
+    def _normalize_id(self, camera_id: Optional[str]) -> str:
+        return camera_id or DEFAULT_CAMERA_ID
+
+    def get_manager(self, camera_id: Optional[str], create: bool = True) -> Optional[BaslerCameraManager]:
+        normalized_id = self._normalize_id(camera_id)
+        with self._lock:
+            manager = self._managers.get(normalized_id)
+            if manager is None and create:
+                manager = BaslerCameraManager()
+                self._managers[normalized_id] = manager
+            return manager
+
+    def dispose_manager(self, camera_id: Optional[str]):
+        normalized_id = self._normalize_id(camera_id)
+        with self._lock:
+            manager = self._managers.pop(normalized_id, None)
+        if manager:
+            manager.dispose()
+
+    def dispose_all(self):
+        with self._lock:
+            managers = list(self._managers.values())
+            self._managers.clear()
+        for manager in managers:
+            manager.dispose()
+
 
 class BaslerCameraManager:
     def __init__(self):
@@ -422,40 +460,123 @@ class BaslerCameraManager:
         with self.frame_lock:
             self.latest_frame = None
 
-# Global camera manager instance
-camera_manager = BaslerCameraManager()
+# Global camera registry
+camera_registry = CameraManagerRegistry()
+
+
+def _build_status_response(camera_id: Optional[str]) -> CameraStatus:
+    manager = camera_registry.get_manager(camera_id, create=False)
+    if manager:
+        return manager.get_status()
+    return CameraStatus(connected=False, capturing=False, device_info=None, error="Camera not initialized")
+
+
+def _require_camera_manager(camera_id: Optional[str]) -> BaslerCameraManager:
+    manager = camera_registry.get_manager(camera_id, create=False)
+    if not manager:
+        raise HTTPException(status_code=404, detail="Camera not initialized")
+    return manager
+
+
+def _initialize_camera(camera_id: Optional[str], config: CameraConfig) -> Dict[str, Any]:
+    manager = camera_registry.get_manager(camera_id, create=True)
+    success = manager.initialize(config)
+    return {"success": success, "status": manager.get_status()}
+
+
+def _start_camera(camera_id: Optional[str]) -> Dict[str, Any]:
+    manager = camera_registry.get_manager(camera_id, create=True)
+    success = manager.start_capturing()
+    return {"success": success, "status": manager.get_status()}
+
+
+def _stop_camera(camera_id: Optional[str]) -> Dict[str, Any]:
+    manager = _require_camera_manager(camera_id)
+    manager.stop_capturing()
+    return {"success": True, "status": manager.get_status()}
+
+
+def _apply_camera_settings(camera_id: Optional[str], settings: Dict[str, Any]) -> Dict[str, Any]:
+    manager = _require_camera_manager(camera_id)
+    if not manager.camera:
+        raise HTTPException(status_code=400, detail="Camera not initialized")
+
+    # Update exposure time
+    if "exposure_time" in settings:
+        manager.camera.ExposureTime.SetValue(float(settings["exposure_time"]))
+
+    # Update gain
+    if "gain" in settings:
+        manager.camera.Gain.SetValue(float(settings["gain"]))
+
+    # Update pixel format
+    if "pixel_format" in settings:
+        manager.camera.PixelFormat.SetValue(settings["pixel_format"])
+
+    return {"success": True, "message": "Settings updated"}
 
 @app.get("/")
 async def root():
     return {"message": "Basler Camera Server", "pypylon_available": PYPYLON_AVAILABLE}
 
+@app.get("/camera/{camera_id}/status")
+async def get_camera_status(camera_id: str):
+    """Get current camera status for a specific camera"""
+    return _build_status_response(camera_id)
+
+
 @app.get("/camera/status")
-async def get_camera_status():
-    """Get current camera status"""
-    return camera_manager.get_status()
+async def get_default_camera_status():
+    """Get current status for the default camera"""
+    return _build_status_response(DEFAULT_CAMERA_ID)
+
+@app.post("/camera/{camera_id}/initialize")
+async def initialize_camera_for_id(camera_id: str, config: CameraConfig):
+    """Initialize specific camera with given configuration"""
+    return _initialize_camera(camera_id, config)
+
 
 @app.post("/camera/initialize")
 async def initialize_camera(config: CameraConfig):
-    """Initialize camera with given configuration"""
-    success = camera_manager.initialize(config)
-    return {"success": success, "status": camera_manager.get_status()}
+    """Initialize default camera with given configuration"""
+    return _initialize_camera(DEFAULT_CAMERA_ID, config)
 
 @app.post("/camera/start")
 async def start_camera():
     """Start camera capturing"""
-    success = camera_manager.start_capturing()
-    return {"success": success, "status": camera_manager.get_status()}
+    return _start_camera(DEFAULT_CAMERA_ID)
+
+
+@app.post("/camera/{camera_id}/start")
+async def start_camera_for_id(camera_id: str):
+    """Start capturing for a specific camera"""
+    return _start_camera(camera_id)
 
 @app.post("/camera/stop")
 async def stop_camera():
     """Stop camera capturing"""
-    camera_manager.stop_capturing()
-    return {"success": True, "status": camera_manager.get_status()}
+    return _stop_camera(DEFAULT_CAMERA_ID)
+
+
+@app.post("/camera/{camera_id}/stop")
+async def stop_camera_for_id(camera_id: str):
+    """Stop capturing for a specific camera"""
+    return _stop_camera(camera_id)
 
 @app.get("/camera/frame")
 async def get_frame():
     """Get a single frame as base64 encoded image"""
-    frame = camera_manager.grab_frame()
+    return await get_frame_for_camera(DEFAULT_CAMERA_ID)
+
+
+@app.get("/camera/{camera_id}/frame")
+async def get_frame_for_camera(camera_id: str):
+    """Get a single frame as base64 encoded image for a specific camera"""
+    manager = camera_registry.get_manager(camera_id, create=False)
+    if not manager:
+        raise HTTPException(status_code=404, detail="Camera not initialized")
+
+    frame = manager.grab_frame()
     if frame is None:
         raise HTTPException(status_code=404, detail="No frame available")
     
@@ -470,14 +591,22 @@ async def get_frame():
         "timestamp": asyncio.get_event_loop().time()
     }
 
-@app.websocket("/camera/stream")
-async def camera_stream(websocket: WebSocket):
-    """WebSocket endpoint for real-time camera streaming"""
+async def _camera_stream_handler(websocket: WebSocket, camera_id: Optional[str]):
+    """Internal helper to stream frames over WebSocket for a specific camera"""
     await websocket.accept()
-    
+    manager = camera_registry.get_manager(camera_id, create=False)
+
+    if not manager:
+        await websocket.send_json({
+            "type": "error",
+            "message": "Camera not initialized"
+        })
+        await websocket.close(code=1008)
+        return
+
     try:
         while True:
-            frame = camera_manager.grab_frame()
+            frame = manager.grab_frame()
             if frame is not None:
                 # Encode frame as JPEG
                 _, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
@@ -500,12 +629,23 @@ async def camera_stream(websocket: WebSocket):
             
             # Small delay to control frame rate
             await asyncio.sleep(1/30)  # 30 FPS
-            
     except WebSocketDisconnect:
         logger.info("WebSocket disconnected")
     except Exception as e:
         logger.error(f"WebSocket error: {e}")
-        await websocket.close()
+        await websocket.close(code=1011)
+
+
+@app.websocket("/camera/{camera_id}/stream")
+async def camera_stream_for_id(websocket: WebSocket, camera_id: str):
+    """WebSocket endpoint for real-time streaming for a specific camera"""
+    await _camera_stream_handler(websocket, camera_id)
+
+
+@app.websocket("/camera/stream")
+async def camera_stream(websocket: WebSocket):
+    """WebSocket endpoint for real-time streaming of the default camera"""
+    await _camera_stream_handler(websocket, DEFAULT_CAMERA_ID)
 
 @app.get("/camera/devices")
 async def get_available_devices():
@@ -535,29 +675,26 @@ async def get_available_devices():
         logger.error(f"Failed to enumerate devices: {e}")
         return {"devices": [], "error": str(e)}
 
-@app.post("/camera/settings")
-async def update_camera_settings(settings: Dict[str, Any]):
+@app.post("/camera/{camera_id}/settings")
+async def update_camera_settings_for_camera(camera_id: str, settings: Dict[str, Any]):
     """Update camera settings like exposure time, gain, etc."""
     try:
-        if not camera_manager.camera:
-            raise HTTPException(status_code=400, detail="Camera not initialized")
-        
-        # Update exposure time
-        if "exposure_time" in settings:
-            camera_manager.camera.ExposureTime.SetValue(float(settings["exposure_time"]))
-        
-        # Update gain
-        if "gain" in settings:
-            camera_manager.camera.Gain.SetValue(float(settings["gain"]))
-        
-        # Update pixel format
-        if "pixel_format" in settings:
-            camera_manager.camera.PixelFormat.SetValue(settings["pixel_format"])
-        
-        return {"success": True, "message": "Settings updated"}
-        
+        payload = {k: v for k, v in settings.items() if k != "camera_id"}
+        return _apply_camera_settings(camera_id, payload)
     except Exception as e:
-        logger.error(f"Failed to update settings: {e}")
+        logger.error(f"Failed to update settings for camera {camera_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/camera/settings")
+async def update_camera_settings(settings: Dict[str, Any]):
+    """Update settings for the default camera (camera_id can be provided in payload)"""
+    camera_id = settings.get("camera_id") or DEFAULT_CAMERA_ID
+    try:
+        payload = {k: v for k, v in settings.items() if k != "camera_id"}
+        return _apply_camera_settings(camera_id, payload)
+    except Exception as e:
+        logger.error(f"Failed to update settings for camera {camera_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 # Alignment API endpoints
@@ -694,10 +831,15 @@ async def detect_alignment(request: Dict[str, Any]):
         if not template_id:
             raise HTTPException(status_code=400, detail="template_id is required")
         
-        logger.info(f"Starting alignment detection for template {template_id} using method {method}")
+        camera_id = request.get("camera_id") or DEFAULT_CAMERA_ID
+        manager = camera_registry.get_manager(camera_id, create=False)
+        if not manager:
+            raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' not initialized")
+
+        logger.info(f"Starting alignment detection for template {template_id} using method {method} on camera {camera_id}")
         
         # Get current camera frame
-        frame = camera_manager.grab_frame()
+        frame = manager.grab_frame()
         if frame is None:
             raise HTTPException(status_code=404, detail="No camera frame available")
         
@@ -763,7 +905,7 @@ async def detect_alignment(request: Dict[str, Any]):
 @app.on_event("shutdown")
 async def shutdown_event():
     """Clean up on server shutdown"""
-    camera_manager.dispose()
+    camera_registry.dispose_all()
 
 if __name__ == "__main__":
     uvicorn.run(

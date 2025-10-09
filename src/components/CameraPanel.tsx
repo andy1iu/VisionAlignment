@@ -10,6 +10,7 @@ interface CameraPanelProps {
   onToggleView: () => void
   morphValue: number
   percentMatch: number
+  cameraId: string
   streamUrl?: string
   templateId?: string
   onTemplateCaptured?: (templateId: string) => void
@@ -20,6 +21,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   onToggleView: _unusedToggle, 
   morphValue, 
   percentMatch,
+  cameraId,
   streamUrl,
   templateId,
   onTemplateCaptured
@@ -44,9 +46,9 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
       return
     }
 
-    const existing = baslerCameraService.getMasterSnapshot(streamUrl)
+    const existing = baslerCameraService.getMasterSnapshot(cameraId)
     setSnapshot(existing)
-  }, [streamUrl])
+  }, [cameraId, streamUrl])
 
   const getMatchColor = (percent: number) => {
     if (percent === 0) return '#5f6368' // N/A state
@@ -62,8 +64,8 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
 
     const initializeCamera = async () => {
       const success = streamUrl
-        ? await baslerCameraService.initializeStream(streamUrl, cameraSettings)
-        : await baslerCameraService.initialize(cameraSettings)
+        ? await baslerCameraService.initializeStream(cameraId, streamUrl, cameraSettings)
+        : await baslerCameraService.initialize(cameraId, cameraSettings)
 
       if (!isMounted) {
         return
@@ -77,7 +79,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
       }
 
       try {
-        unsubscribe = await baslerCameraService.subscribe(handleFrameCapture)
+        unsubscribe = await baslerCameraService.subscribe(cameraId, handleFrameCapture)
         if (isMounted) {
           setIsCapturing(true)
         }
@@ -98,7 +100,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
       }
       setIsCapturing(false)
     }
-  }, [streamUrl])
+  }, [cameraId, streamUrl])
 
   // Handle camera frame capture
   const handleFrameCapture = (frame: CameraFrame) => {
@@ -122,9 +124,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     try {
       const dataUrl = canvasRef.current.toDataURL('image/png')
       setSnapshot(dataUrl)
-      if (streamUrl) {
-        baslerCameraService.setMasterSnapshot(streamUrl, dataUrl)
-      }
+      baslerCameraService.setMasterSnapshot(cameraId, dataUrl)
       setShowSnapshot(true)
 
       // If we have a templateId, save it as a template to the backend
@@ -160,10 +160,6 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   }
 
   const openSnapshot = async () => {
-    if (!streamUrl) {
-      return
-    }
-
     // First try to get the stored template from backend if templateId is available
     if (templateId && templateId !== 'N/A') {
       setIsLoadingTemplate(true);
@@ -178,7 +174,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         } else {
           console.log(`Template ${templateId} not found in backend, showing current frame`);
           // If template doesn't exist, show current camera frame
-          const frameResponse = await fetch('http://localhost:8000/camera/frame');
+          const frameResponse = await fetch(`http://localhost:8000/camera/${encodeURIComponent(cameraId)}/frame`);
           if (frameResponse.ok) {
             const frameData = await frameResponse.json();
             const templateImage = `data:image/jpeg;base64,${frameData.frame}`;
@@ -195,7 +191,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     }
 
     // Fallback to local snapshot
-    const latest = baslerCameraService.getMasterSnapshot(streamUrl)
+    const latest = baslerCameraService.getMasterSnapshot(cameraId)
     if (latest) {
       setSnapshot(latest)
       setShowSnapshot(true)

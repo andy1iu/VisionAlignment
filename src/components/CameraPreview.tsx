@@ -2,12 +2,13 @@ import React, { useEffect, useRef, useState } from 'react'
 import { baslerCameraService, CameraConfig, CameraFrame } from '../services/cameraService'
 
 interface CameraPreviewProps {
+  cameraId: string
   streamUrl?: string
   config: CameraConfig
   onStatusChange?: (hasFeed: boolean) => void
 }
 
-const CameraPreview: React.FC<CameraPreviewProps> = ({ streamUrl, config, onStatusChange }) => {
+const CameraPreview: React.FC<CameraPreviewProps> = ({ cameraId, streamUrl, config, onStatusChange }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [hasFeed, setHasFeed] = useState(false)
   const feedRef = useRef(false)
@@ -71,7 +72,7 @@ const CameraPreview: React.FC<CameraPreviewProps> = ({ streamUrl, config, onStat
 
     const setup = async () => {
       console.log('[CameraPreview] Starting setup for:', streamUrl)
-      const success = await baslerCameraService.initializeStream(streamUrl, config)
+      const success = await baslerCameraService.initializeStream(cameraId, streamUrl, config)
       console.log('[CameraPreview] Initialize result:', success)
 
       if (!isMounted) {
@@ -87,7 +88,7 @@ const CameraPreview: React.FC<CameraPreviewProps> = ({ streamUrl, config, onStat
 
       try {
         console.log('[CameraPreview] Subscribing to camera frames...')
-        unsubscribe = await baslerCameraService.subscribe(handleFrame)
+        unsubscribe = await baslerCameraService.subscribe(cameraId, handleFrame)
         console.log('[CameraPreview] Successfully subscribed to camera stream')
       } catch (error) {
         console.error('[CameraPreview] Failed to subscribe:', error)
@@ -108,7 +109,7 @@ const CameraPreview: React.FC<CameraPreviewProps> = ({ streamUrl, config, onStat
       // resetState()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [streamUrl, config.width, config.height, config.fps])
+  }, [cameraId, streamUrl, config.width, config.height, config.fps])
 
   return (
     <div className={`preview-wrapper ${hasFeed ? 'has-feed' : ''}`}>

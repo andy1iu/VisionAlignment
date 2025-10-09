@@ -237,6 +237,7 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
         onCloseSMSSettings={handleCloseSMSSettings}
         onOpenDashboard={handleOpenDashboard}
         onBackToGrid={() => setSelectedCamera(null)}
+        cameraId={selectedCameraData.id}
         cameraStreamUrl={selectedCameraData.streamUrl}
       />
     )
@@ -307,7 +308,7 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
             transition={{ duration: 0.3 }}
           >
             {cameras.map((camera, index) => {
-              const masterSnapshot = camera.streamUrl ? baslerCameraService.getMasterSnapshot(camera.streamUrl) : null
+              const masterSnapshot = baslerCameraService.getMasterSnapshot(camera.id)
 
               return (
               <motion.div
@@ -335,6 +336,7 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
                 <div className={`camera-preview ${camera.isActive ? 'has-feed' : ''}`}>
                   {camera.streamUrl ? (
                     <CameraPreview
+                      cameraId={camera.id}
                       streamUrl={camera.streamUrl}
                       config={camera.config}
                       onStatusChange={(hasFeed) => handlePreviewStatusChange(camera.id, hasFeed)}

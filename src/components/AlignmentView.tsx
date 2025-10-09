@@ -38,6 +38,7 @@ interface AlignmentViewProps {
   onCloseSMSSettings: () => void
   onOpenDashboard: () => void
   onBackToGrid?: () => void
+  cameraId?: string
   cameraStreamUrl?: string
   alignmentLogs?: AlignmentDebugEntry[]
   // Real alignment props
@@ -68,6 +69,7 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
   onCloseSMSSettings,
   onOpenDashboard,
   onBackToGrid,
+  cameraId = 'default',
   cameraStreamUrl,
   alignmentLogs = [],
   // Real alignment props
@@ -106,6 +108,7 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
             onToggleView={onToggleView}
             morphValue={0}
             percentMatch={alignmentData.percentMatch}
+            cameraId={cameraId}
             streamUrl={cameraStreamUrl}
             templateId={selectedTemplate}
             onTemplateCaptured={onTemplateCaptured}
