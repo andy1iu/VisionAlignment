@@ -826,25 +826,32 @@ async def detect_alignment(request: Dict[str, Any]):
     
     try:
         template_id = request.get("template_id")
-        method = "template"  # Always use template matching method
-        
+        method = request.get("method", "hybrid")  # Default to hybrid method
+
         if not template_id:
             raise HTTPException(status_code=400, detail="template_id is required")
-        
+
         camera_id = request.get("camera_id") or DEFAULT_CAMERA_ID
         manager = camera_registry.get_manager(camera_id, create=False)
         if not manager:
             raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' not initialized")
 
         logger.info(f"Starting alignment detection for template {template_id} using method {method} on camera {camera_id}")
-        
+
         # Get current camera frame
         frame = manager.grab_frame()
         if frame is None:
             raise HTTPException(status_code=404, detail="No camera frame available")
-        
-        # Perform alignment detection using template matching
-        method_enum = AlignmentMethod.TEMPLATE_MATCHING
+
+        # Map method string to enum
+        method_map = {
+            "template": AlignmentMethod.TEMPLATE_MATCHING,
+            "ecc": AlignmentMethod.ECC_ALIGNMENT,
+            "hybrid": AlignmentMethod.HYBRID,
+            "orb": AlignmentMethod.ORB_FEATURES,
+            "sift": AlignmentMethod.SIFT_FEATURES
+        }
+        method_enum = method_map.get(method.lower(), AlignmentMethod.HYBRID)
         
         result = alignment_detector.detect_alignment(frame, template_id, method_enum)
         

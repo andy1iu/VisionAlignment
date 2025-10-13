@@ -193,9 +193,9 @@ class AlignmentService {
   /**
    * Perform single alignment detection
    */
-  async detectAlignment(templateId: string, method: string = 'template'): Promise<AlignmentResult> {
+  async detectAlignment(templateId: string, method: string = 'template', cameraId?: string): Promise<AlignmentResult> {
     try {
-      this.emitDebug('info', `Invoking alignment detect API: template=${templateId}, method=${method}`);
+      this.emitDebug('info', `Invoking alignment detect API: template=${templateId}, method=${method}, camera=${cameraId || 'default'}`);
       const response = await fetch(`${this.baseUrl}/alignment/detect`, {
         method: 'POST',
         headers: {
@@ -203,7 +203,8 @@ class AlignmentService {
         },
         body: JSON.stringify({
           template_id: templateId,
-          method: method
+          method: method,
+          camera_id: cameraId
         })
       });
 

@@ -38,6 +38,13 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   })
   const [snapshot, setSnapshot] = useState<string | null>(null)
   const [showSnapshot, setShowSnapshot] = useState(false)
+  const [masterTemplate, setMasterTemplate] = useState<string | null>(null)
+  const [capturedFrame, setCapturedFrame] = useState<string | null>(null)
+  const [countdown, setCountdown] = useState<number>(30)
+  const [isComparingAlignment, setIsComparingAlignment] = useState(false)
+  const autoCompareTimerRef = useRef<number | null>(null)
+  const countdownIntervalRef = useRef<number | null>(null)
+  const [lastAlignmentResult, setLastAlignmentResult] = useState<any>(null)
 
   useEffect(() => {
     if (!streamUrl) {
@@ -124,6 +131,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     try {
       const dataUrl = canvasRef.current.toDataURL('image/png')
       setSnapshot(dataUrl)
+      setMasterTemplate(dataUrl) // Store as master template
       baslerCameraService.setMasterSnapshot(cameraId, dataUrl)
       setShowSnapshot(true)
 
@@ -133,18 +141,21 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         try {
           // Convert data URL to base64 (remove data:image/png;base64, prefix)
           const base64Data = dataUrl.split(',')[1]
-          
+
           const success = await alignmentService.addTemplate(templateId, base64Data, {
             description: `Master template for ${templateId}`,
             created_at: new Date().toISOString(),
             source: 'camera_capture'
           })
-          
+
           if (success) {
             console.log(`Template ${templateId} saved to backend successfully`)
             if (onTemplateCaptured) {
               onTemplateCaptured(templateId)
             }
+
+            // Start the auto-compare timer after template is captured
+            startAutoCompareTimer()
           } else {
             console.error(`Failed to save template ${templateId} to backend`)
           }
@@ -158,6 +169,116 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
       console.error('Failed to capture snapshot:', error)
     }
   }
+
+  // Auto-capture and compare frame every 30 seconds
+  const captureAndCompareFrame = async () => {
+    if (!canvasRef.current || !isCapturing || !templateId || templateId === 'N/A') {
+      return
+    }
+
+    try {
+      setIsComparingAlignment(true)
+
+      // Capture current frame
+      const dataUrl = canvasRef.current.toDataURL('image/png')
+      setCapturedFrame(dataUrl)
+
+      // Compare with template using backend - PASS THE CAMERA ID
+      console.log(`Comparing frame with template ${templateId} on camera ${cameraId}`)
+      const result = await alignmentService.detectAlignment(templateId, 'hybrid', cameraId)
+
+      if (result.success) {
+        console.log(`✅ Alignment result: ${result.percent_match.toFixed(2)}% match`)
+        console.log('📊 Instructions:', result.instructions)
+        console.log(`   Move Right: ${result.instructions.moveRight?.toFixed(2) || 'N/A'} mm`)
+        console.log(`   Move Up: ${result.instructions.moveUp?.toFixed(2) || 'N/A'} mm`)
+        console.log(`   Rotate CCW: ${result.instructions.rotateCCW?.toFixed(2) || 'N/A'}°`)
+        console.log(`   Move Closer: ${result.instructions.moveCloser?.toFixed(2) || 'N/A'} mm`)
+
+        // Store result and trigger callback if provided
+        setLastAlignmentResult(result)
+
+        // If there's a callback to update parent component with alignment result
+        if (alignmentService.onAlignmentResult) {
+          alignmentService.onAlignmentResult(result)
+        }
+      } else {
+        console.warn('❌ Alignment comparison failed:', result.error)
+      }
+
+    } catch (error) {
+      console.error('Failed to capture and compare frame:', error)
+    } finally {
+      setIsComparingAlignment(false)
+
+      // Reset countdown for next capture
+      setCountdown(30)
+    }
+  }
+
+  // Start the auto-compare timer
+  const startAutoCompareTimer = () => {
+    // Clear any existing timers
+    stopAutoCompareTimer()
+
+    // Reset countdown
+    setCountdown(30)
+
+    // Start countdown interval (every second)
+    countdownIntervalRef.current = window.setInterval(() => {
+      setCountdown(prev => {
+        if (prev <= 1) {
+          return 30 // Reset to 30 when it reaches 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+
+    // Start the capture timer (every 30 seconds)
+    autoCompareTimerRef.current = window.setInterval(() => {
+      captureAndCompareFrame()
+    }, 30000)
+
+    console.log('Started auto-compare timer (30s interval)')
+  }
+
+  // Stop the auto-compare timer
+  const stopAutoCompareTimer = () => {
+    if (autoCompareTimerRef.current) {
+      clearInterval(autoCompareTimerRef.current)
+      autoCompareTimerRef.current = null
+    }
+    if (countdownIntervalRef.current) {
+      clearInterval(countdownIntervalRef.current)
+      countdownIntervalRef.current = null
+    }
+    setCountdown(30)
+  }
+
+  // Cleanup timers on unmount
+  useEffect(() => {
+    return () => {
+      stopAutoCompareTimer()
+    }
+  }, [])
+
+  // Load template when templateId changes
+  useEffect(() => {
+    const loadTemplate = async () => {
+      if (templateId && templateId !== 'N/A') {
+        try {
+          const templateData = await alignmentService.getTemplate(templateId)
+          if (templateData) {
+            const templateImage = `data:image/jpeg;base64,${templateData.image_data}`
+            setMasterTemplate(templateImage)
+          }
+        } catch (error) {
+          console.error('Failed to load template:', error)
+        }
+      }
+    }
+    loadTemplate()
+  }, [templateId])
 
   const openSnapshot = async () => {
     // First try to get the stored template from backend if templateId is available
@@ -204,9 +325,14 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         <div className="camera-title">
           <Camera size={20} />
           <span>Camera Feed</span>
+          {templateId && templateId !== 'N/A' && masterTemplate && (
+            <span className="countdown-badge">
+              {isComparingAlignment ? 'Comparing...' : `Next capture: ${countdown}s`}
+            </span>
+          )}
         </div>
         <div className="header-controls">
-          <div 
+          <div
             className="match-indicator"
             style={{ backgroundColor: getMatchColor(percentMatch) }}
           >
@@ -317,13 +443,29 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
             {isLiveView ? 'Current misaligned view' : 'Synthesized corrected view'}
           </span>
           <span className="control-description">
-            {isLiveView 
-              ? 'Shows current camera position with misalignment indicators' 
+            {isLiveView
+              ? 'Shows current camera position with misalignment indicators'
               : 'Shows predicted view after applying corrections'
             }
           </span>
         </div>
       </div>
+
+      {/* Display template and captured frame side by side */}
+      {masterTemplate && (
+        <div className="comparison-panel">
+          <div className="comparison-item">
+            <div className="comparison-label">Master Template</div>
+            <img src={masterTemplate} alt="Master Template" className="comparison-image" />
+          </div>
+          {capturedFrame && (
+            <div className="comparison-item">
+              <div className="comparison-label">Captured Frame (Live)</div>
+              <img src={capturedFrame} alt="Captured Frame" className="comparison-image" />
+            </div>
+          )}
+        </div>
+      )}
 
       {showSnapshot && snapshot && (
         <div className="snapshot-modal" role="dialog" aria-label="Captured master image">

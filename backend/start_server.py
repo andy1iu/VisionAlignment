@@ -48,6 +48,24 @@ def install_requirements():
         print("⚠ requirements.txt not found")
         return False
 
+def load_env_file():
+    """Load environment variables from .env.local"""
+    env_file = Path(__file__).parent.parent / '.env.local'
+
+    if env_file.exists():
+        print(f"Loading environment from: {env_file}")
+        with open(env_file) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#') and '=' in line:
+                    key, value = line.split('=', 1)
+                    os.environ[key] = value
+                    print(f"  ✓ Set {key}={value}")
+        return True
+    else:
+        print(f"⚠ {env_file} not found - camera auto-start may not work")
+        return False
+
 def start_server():
     """Start the camera server"""
     print("Starting Basler Camera Server...")
@@ -55,7 +73,7 @@ def start_server():
     print("WebSocket endpoint: ws://localhost:8000/camera/stream")
     print("API documentation: http://localhost:8000/docs")
     print("\nPress Ctrl+C to stop the server\n")
-    
+
     try:
         import uvicorn
         uvicorn.run(
@@ -94,6 +112,10 @@ if __name__ == "__main__":
     if not check_dependencies():
         print("✗ Missing dependencies")
         sys.exit(1)
-    
+
+    # Load environment variables
+    print("\nLoading environment variables...")
+    load_env_file()
+
     # Start server
     start_server()

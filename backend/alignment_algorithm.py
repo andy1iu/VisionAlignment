@@ -13,6 +13,7 @@ from enum import Enum
 import json
 import os
 from pathlib import Path
+import math
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -20,10 +21,8 @@ logger = logging.getLogger(__name__)
 class AlignmentMethod(Enum):
     """Available alignment detection methods"""
     TEMPLATE_MATCHING = "template_matching"
-    SIFT_FEATURES = "sift_features"
-    HARRIS_CORNERS = "harris_corners"
-    ORB_FEATURES = "orb_features"
     HYBRID = "hybrid"
+    ECC_ALIGNMENT = "ecc_alignment"
 
 @dataclass
 class AlignmentResult:
@@ -44,7 +43,8 @@ class AlignmentResult:
 class MasterTemplate:
     """Master template for alignment reference"""
     template_id: str
-    image: np.ndarray
+    image: np.ndarray  # Preprocessed image (with histogram equalization for feature detection)
+    raw_image: np.ndarray  # Raw grayscale image (without histogram equalization for ECC)
     features: Dict[str, Any]
     metadata: Dict[str, Any]
     created_at: str
@@ -70,19 +70,27 @@ class AdvancedAlignmentDetector:
         return {
             "template_matching": {
                 "methods": [cv2.TM_CCOEFF_NORMED, cv2.TM_CCORR_NORMED],
-                "scale_range": (0.5, 1.5),  # Wider scale range to detect larger misalignments
-                "scale_steps": 15,  # More scale steps for better accuracy across wider range
-                "rotation_range": (-45, 45),  # Wider rotation range to catch larger rotations
-                "rotation_steps": 180,  # Finer rotation steps (0.5° resolution)
-                "min_threshold": 0.3  # Lower threshold to detect even poorly aligned images
+                "scale_range": (0.8, 1.2),
+                "scale_steps": 5,
+                "rotation_range": (-45, 45),
+                "rotation_steps": 91,
+                "min_threshold": 0.5
+            },
+            "ecc": {
+                "motion": cv2.MOTION_EUCLIDEAN,
+                "max_iterations": 100,
+                "epsilon": 1e-6,
+                "pre_blur_kernel": (5, 5),
+                "gauss_filter_size": 5,
+                "min_correlation": 0.5
             },
             "sift": {
-                "max_features": 1000,  # More features for better accuracy
-                "contrast_threshold": 0.02,  # Even lower threshold for more features
-                "edge_threshold": 6,  # Lower edge threshold
+                "max_features": 500,
+                "contrast_threshold": 0.02,
+                "edge_threshold": 6,
                 "sigma": 1.6,
-                "min_match_count": 12,  # Higher minimum for better quality
-                "ratio_threshold": 0.7  # Stricter ratio for better matches
+                "min_match_count": 6,
+                "ratio_threshold": 0.7
             },
             "harris": {
                 "block_size": 2,
@@ -92,20 +100,28 @@ class AdvancedAlignmentDetector:
                 "min_distance": 10
             },
             "orb": {
-                "nfeatures": 1000,
+                "nfeatures": 500,
                 "scale_factor": 1.2,
                 "nlevels": 8,
                 "edge_threshold": 31,
-                "min_match_count": 15
+                "min_match_count": 10
             },
             "hybrid": {
                 "weights": {
-                    "template_matching": 0.4,
-                    "sift_features": 0.3,
-                    "harris_corners": 0.2,
-                    "orb_features": 0.1
+                    "ecc_alignment": 0.7,
+                    "template_matching": 0.3
                 },
-                "min_confidence": 0.2  # Lower confidence threshold to detect misaligned images
+                "min_confidence": 0.5
+            },
+            "movement": {
+                "pixel_to_mm": 0.146,
+                "pixel_deadzone": 0.5,
+                "rotation_deadzone": 0.2,
+                "scale_deadzone": 0.02,
+                "move_closer_gain": 50.0,
+                "translation_max": 200.0,
+                "rotation_max": 45.0,
+                "move_closer_max": 100.0
             }
         }
     
@@ -127,45 +143,52 @@ class AdvancedAlignmentDetector:
             edgeThreshold=orb_config["edge_threshold"]
         )
     
-    def add_master_template(self, template_id: str, image: np.ndarray, 
-                          metadata: Optional[Dict] = None) -> bool:
+    def add_master_template(self, template_id: str, image: np.ndarray,
+                            metadata: Optional[Dict] = None) -> bool:
         """
         Add a master template for alignment reference
-        
+
         Args:
             template_id: Unique identifier for the template
             image: Template image (BGR format)
             metadata: Optional metadata about the template
-            
+
         Returns:
             True if template was added successfully
         """
         try:
-            # Preprocess template image
+            # Store raw grayscale image (no histogram equalization) for ECC alignment
+            if len(image.shape) == 3:
+                raw_gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+            else:
+                raw_gray = image.copy()
+
+            # Preprocess template image (with histogram equalization) for feature detection
             processed_image = self._preprocess_image(image)
-            
+
             # Extract features for all methods
             features = self._extract_all_features(processed_image)
-            
+
             # Create master template
             master_template = MasterTemplate(
                 template_id=template_id,
                 image=processed_image,
+                raw_image=raw_gray,
                 features=features,
                 metadata=metadata or {},
                 created_at=str(np.datetime64('now'))
             )
-            
+
             self.master_templates[template_id] = master_template
             logger.info(f"Added master template: {template_id}")
             return True
-            
+
         except Exception as e:
             logger.error(f"Failed to add master template {template_id}: {e}")
             return False
     
     def detect_alignment(self, image: np.ndarray, template_id: str, 
-                        method: AlignmentMethod = AlignmentMethod.HYBRID) -> Optional[AlignmentResult]:
+                         method: AlignmentMethod = AlignmentMethod.HYBRID) -> Optional[AlignmentResult]:
         """
         Detect alignment between input image and master template
         
@@ -182,25 +205,25 @@ class AdvancedAlignmentDetector:
             return None
         
         start_time = cv2.getTickCount()
-        
+
         try:
-            # Preprocess input image
-            processed_image = self._preprocess_image(image)
             master_template = self.master_templates[template_id]
-            
-            # Perform alignment detection based on method
-            if method == AlignmentMethod.HYBRID:
-                result = self._hybrid_alignment(processed_image, master_template)
-            elif method == AlignmentMethod.TEMPLATE_MATCHING:
-                result = self._template_matching_alignment(processed_image, master_template)
-            elif method == AlignmentMethod.SIFT_FEATURES:
-                result = self._sift_alignment(processed_image, master_template)
-            elif method == AlignmentMethod.HARRIS_CORNERS:
-                result = self._harris_alignment(processed_image, master_template)
-            elif method == AlignmentMethod.ORB_FEATURES:
-                result = self._orb_alignment(processed_image, master_template)
+
+            # ECC alignment needs the raw image (without histogram equalization)
+            # Other methods benefit from preprocessing
+            if method == AlignmentMethod.ECC_ALIGNMENT:
+                result = self._ecc_alignment(image, master_template)
             else:
-                raise ValueError(f"Unknown alignment method: {method}")
+                # Preprocess input image for feature-based methods
+                processed_image = self._preprocess_image(image)
+
+                # Perform alignment detection based on method
+                if method == AlignmentMethod.HYBRID:
+                    result = self._hybrid_alignment(image, processed_image, master_template)
+                elif method == AlignmentMethod.TEMPLATE_MATCHING:
+                    result = self._template_matching_alignment(processed_image, master_template)
+                else:
+                    raise ValueError(f"Unknown alignment method: {method}")
             
             if result:
                 # Calculate processing time
@@ -233,6 +256,115 @@ class AdvancedAlignmentDetector:
         equalized = cv2.equalizeHist(blurred)
         
         return equalized
+
+    def _preprocess_for_ecc(self, image: np.ndarray) -> np.ndarray:
+        """Preprocess image specifically for ECC alignment"""
+        if len(image.shape) == 3:
+            gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        else:
+            gray = image.copy()
+
+        ecc_config = self.config.get("ecc", {})
+        blur_kernel = ecc_config.get("pre_blur_kernel", (5, 5))
+        if blur_kernel and blur_kernel[0] > 0 and blur_kernel[1] > 0:
+            gray = cv2.GaussianBlur(gray, blur_kernel, 0)
+
+        gray_float = gray.astype(np.float32)
+        if gray_float.max() > 0:
+            gray_float /= 255.0
+
+        return gray_float
+
+    def _estimate_rotation_from_contours(self, image: np.ndarray, template: np.ndarray) -> Optional[float]:
+        """Estimate rotation angle between two images using contour analysis"""
+        try:
+            def find_largest_rect_angle(img):
+                """Find the angle of the largest rectangular contour in the image"""
+                if len(img.shape) == 3:
+                    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+                else:
+                    gray = img.copy()
+
+                # Edge detection
+                edges = cv2.Canny(gray, 50, 150, apertureSize=3)
+
+                # Find contours
+                contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+                if not contours:
+                    return None, None
+
+                # Find the largest contour
+                largest_contour = max(contours, key=cv2.contourArea)
+
+                # Fit a rotated rectangle
+                if len(largest_contour) < 5:
+                    return None, None
+
+                rect = cv2.minAreaRect(largest_contour)
+                (cx, cy), (w, h), angle = rect
+
+                # minAreaRect angle is in range [-90, 0)
+                # The angle is measured from the horizontal (x-axis) to the first side
+                # We want a consistent representation where 0° is horizontal with longer side along x
+
+                # Ensure width is the longer dimension
+                if w < h:
+                    w, h = h, w
+                    angle = angle + 90
+
+                # Now angle represents rotation of the longer side from horizontal
+                # Normalize to [-180, 180)
+                while angle >= 180:
+                    angle -= 360
+                while angle < -180:
+                    angle += 360
+
+                return angle, (w, h)
+
+            template_angle, template_size = find_largest_rect_angle(template)
+            image_angle, image_size = find_largest_rect_angle(image)
+
+            if template_angle is None or image_angle is None:
+                return None
+
+            rotation_diff = image_angle - template_angle
+
+            # Normalize to [-180, 180]
+            while rotation_diff > 180:
+                rotation_diff -= 360
+            while rotation_diff < -180:
+                rotation_diff += 360
+
+            # minAreaRect has 90° ambiguity - a rectangle at angle θ looks the same as θ+90°
+            # when dimensions are swapped. We need to return all possible interpretations
+            # so ECC can try them and pick the best one.
+
+            # Generate possible rotations (accounting for 90° and 180° ambiguities)
+            candidates = [
+                rotation_diff,
+                rotation_diff + 90,
+                rotation_diff - 90,
+            ]
+
+            # Normalize all candidates to [-180, 180] and return as list
+            normalized_candidates = []
+            for cand in candidates:
+                while cand > 180:
+                    cand -= 360
+                while cand <= -180:
+                    cand += 360
+                normalized_candidates.append(cand)
+
+            # Remove duplicates
+            normalized_candidates = list(dict.fromkeys(normalized_candidates))
+
+            logger.info(f"Contour-based rotation candidates: {[f'{c:.1f}°' for c in normalized_candidates]}")
+            return normalized_candidates
+
+        except Exception as e:
+            logger.warning(f"Contour-based rotation estimation failed: {e}")
+            return None
     
     def _extract_all_features(self, image: np.ndarray) -> Dict[str, Any]:
         """Extract features using all available methods"""
@@ -263,13 +395,13 @@ class AdvancedAlignmentDetector:
         # Harris corners
         try:
             harris_response = cv2.cornerHarris(image, 
-                                            self.config["harris"]["block_size"],
-                                            self.config["harris"]["ksize"],
-                                            self.config["harris"]["k"])
+                                               self.config["harris"]["block_size"],
+                                               self.config["harris"]["ksize"],
+                                               self.config["harris"]["k"])
             corners = cv2.goodFeaturesToTrack(image, 
-                                            maxCorners=100,
-                                            qualityLevel=self.config["harris"]["threshold"],
-                                            minDistance=self.config["harris"]["min_distance"])
+                                              maxCorners=100,
+                                              qualityLevel=self.config["harris"]["threshold"],
+                                              minDistance=self.config["harris"]["min_distance"])
             features['harris'] = {
                 'corners': corners,
                 'response': harris_response
@@ -279,53 +411,234 @@ class AdvancedAlignmentDetector:
             features['harris'] = {'corners': None, 'response': None}
         
         return features
+
+    def _ecc_alignment(self, image: np.ndarray, template: MasterTemplate) -> Optional[AlignmentResult]:
+        """Perform alignment using ECC (Enhanced Correlation Coefficient)"""
+        try:
+            config = self.config["ecc"]
+
+            # Preprocess input image
+            processed_image = self._preprocess_for_ecc(image)
+
+            # Use the raw grayscale template (without histogram equalization) for ECC
+            # Histogram equalization destroys spatial alignment information
+            raw_template = template.raw_image
+
+            # Apply the same ECC preprocessing to the raw template
+            blur_kernel = config.get("pre_blur_kernel", (5, 5))
+            if blur_kernel and blur_kernel[0] > 0 and blur_kernel[1] > 0:
+                blurred_template = cv2.GaussianBlur(raw_template, blur_kernel, 0)
+            else:
+                blurred_template = raw_template
+
+            processed_template = blurred_template.astype(np.float32)
+            if processed_template.max() > 0:
+                processed_template /= 255.0
+
+            if processed_template.shape != processed_image.shape:
+                processed_template = cv2.resize(
+                    processed_template,
+                    (processed_image.shape[1], processed_image.shape[0]),
+                    interpolation=cv2.INTER_LINEAR
+                )
+
+            motion = config.get("motion", cv2.MOTION_EUCLIDEAN)
+
+            # Estimate initial rotation using contour analysis for better convergence
+            rotation_candidates = self._estimate_rotation_from_contours(image, template.raw_image)
+
+            criteria = (
+                cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT,
+                config.get("max_iterations", 100),
+                config.get("epsilon", 1e-6)
+            )
+
+            # Try ECC with different initial rotation estimates and pick the best one
+            best_correlation = -1
+            best_warp_matrix = None
+            best_candidate = None
+
+            # Determine which candidates to try
+            candidates_to_try = []
+            if rotation_candidates is not None and isinstance(rotation_candidates, list):
+                # Try all contour-based candidates for large rotations
+                candidates_to_try = [c for c in rotation_candidates if abs(c) > 5.0]
+
+            # Always try identity matrix (no initial rotation) as fallback
+            if not candidates_to_try or any(abs(c) < 5.0 for c in rotation_candidates or []):
+                candidates_to_try.insert(0, None)  # None means identity matrix
+
+            for candidate in candidates_to_try:
+                if motion == cv2.MOTION_HOMOGRAPHY:
+                    warp_matrix = np.eye(3, 3, dtype=np.float32)
+                else:
+                    warp_matrix = np.eye(2, 3, dtype=np.float32)
+
+                    if candidate is not None:
+                        # Convert degrees to radians
+                        theta = math.radians(candidate)
+                        cos_theta = math.cos(theta)
+                        sin_theta = math.sin(theta)
+
+                        # Build rotation matrix (no translation yet)
+                        warp_matrix[0, 0] = cos_theta
+                        warp_matrix[0, 1] = -sin_theta
+                        warp_matrix[1, 0] = sin_theta
+                        warp_matrix[1, 1] = cos_theta
+
+                try:
+                    correlation, test_warp = cv2.findTransformECC(
+                        processed_template,
+                        processed_image,
+                        warp_matrix,
+                        motion,
+                        criteria,
+                        None,
+                        config.get("gauss_filter_size", 5)
+                    )
+
+                    if correlation > best_correlation:
+                        best_correlation = correlation
+                        best_warp_matrix = test_warp
+                        best_candidate = candidate
+
+                except cv2.error:
+                    continue
+
+            if best_warp_matrix is None:
+                logger.warning(f"ECC alignment failed for all rotation candidates")
+                return None
+
+            warp_matrix = best_warp_matrix
+            correlation = best_correlation
+
+            if best_candidate is not None:
+                logger.info(f"Best ECC result with rotation init: {best_candidate:.2f}° (correlation: {correlation:.3f})")
+            else:
+                logger.info(f"Best ECC result with identity init (correlation: {correlation:.3f})")
+
+            if motion == cv2.MOTION_HOMOGRAPHY:
+                warp_subset = warp_matrix[:2, :]
+            else:
+                warp_subset = warp_matrix
+
+            rotation = math.degrees(math.atan2(warp_subset[1, 0], warp_subset[0, 0]))
+            tx = warp_subset[0, 2]
+            ty = warp_subset[1, 2]
+
+            # For large rotations with poor ECC correlation, prefer candidates with larger absolute values
+            # (ECC often fails on large rotations and settles on a small rotation)
+            if correlation < 0.3 and rotation_candidates is not None and isinstance(rotation_candidates, list):
+                # If the ECC result is much smaller than available candidates, use the largest candidate
+                max_candidate = max(rotation_candidates, key=abs)
+
+                if abs(max_candidate) > abs(rotation) + 30:
+                    logger.info(f"Low ECC correlation ({correlation:.3f}), using largest rotation candidate: {max_candidate:.2f}° instead of ECC: {rotation:.2f}°")
+                    rotation = max_candidate
+
+            # For large rotations, the warp matrix translation includes both:
+            # 1. The actual physical translation of the object
+            # 2. The apparent translation caused by rotating around a point (ECC origin)
+            #
+            # To get the actual translation, we need to find the object centers in both images
+            # and measure how much the center moved.
+
+            def find_rectangle_center(img):
+                """Find the center of the largest rectangle in the image"""
+                try:
+                    if len(img.shape) == 3:
+                        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+                    else:
+                        gray = img
+
+                    edges = cv2.Canny(gray, 50, 150)
+                    contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+                    if contours:
+                        largest = max(contours, key=cv2.contourArea)
+                        if len(largest) >= 5:
+                            rect = cv2.minAreaRect(largest)
+                            (cx, cy), _, _ = rect
+                            return np.array([cx, cy])
+                except:
+                    pass
+                return None
+
+            # Find object centers in both images
+            template_center = find_rectangle_center(template.raw_image)
+            image_center = find_rectangle_center(image)
+
+            if template_center is not None and image_center is not None and abs(rotation) > 5:
+                # The actual translation is just the difference in centers
+                actual_translation = image_center - template_center
+                position_offset = (actual_translation[0], actual_translation[1])
+                logger.info(f"Using contour-based centers: template={template_center}, image={image_center}, translation=({position_offset[0]:.1f}, {position_offset[1]:.1f})")
+            else:
+                # For small rotations or if contour detection fails, use ECC translation directly
+                position_offset = (tx, ty)
+                logger.info(f"Using ECC translation directly: ({tx:.1f}, {ty:.1f})")
+
+            return AlignmentResult(
+                success=correlation >= config.get("min_correlation", 0.5),
+                percent_match=max(0.0, min(1.0, correlation)) * 100,
+                confidence=max(0.0, min(1.0, correlation)),
+                method_used="ecc_alignment",
+                position_offset=position_offset,
+                rotation_offset=rotation,
+                scale_factor=1.0,
+                instructions={},
+                keypoints_matched=0,
+                processing_time=0,
+                timestamp=str(np.datetime64('now'))
+            )
+
+        except Exception as e:
+            logger.error(f"ECC alignment failed: {e}")
+            return None
     
-    def _hybrid_alignment(self, image: np.ndarray, template: MasterTemplate) -> Optional[AlignmentResult]:
+    def _hybrid_alignment(self, raw_image: np.ndarray, processed_image: np.ndarray, template: MasterTemplate) -> Optional[AlignmentResult]:
         """Perform hybrid alignment using multiple methods"""
         results = []
         weights = self.config["hybrid"]["weights"]
-        
-        # Template matching
-        tm_result = self._template_matching_alignment(image, template)
+
+        ecc_result = self._ecc_alignment(raw_image, template)
+        if ecc_result:
+            results.append((ecc_result, weights.get("ecc_alignment", 0.0)))
+
+        tm_result = self._template_matching_alignment(processed_image, template)
         if tm_result:
-            results.append((tm_result, weights["template_matching"]))
-        
-        # SIFT features
-        sift_result = self._sift_alignment(image, template)
-        if sift_result:
-            results.append((sift_result, weights["sift_features"]))
-        
-        # Harris corners
-        harris_result = self._harris_alignment(image, template)
-        if harris_result:
-            results.append((harris_result, weights["harris_corners"]))
-        
-        # ORB features
-        orb_result = self._orb_alignment(image, template)
-        if orb_result:
-            results.append((orb_result, weights["orb_features"]))
+            results.append((tm_result, weights.get("template_matching", 0.0)))
         
         if not results:
             return None
         
         # Weighted combination of results
-        total_weight = sum(weight for _, weight in results)
-        weighted_match = sum(result.percent_match * weight for result, weight in results) / total_weight
-        weighted_confidence = sum(result.confidence * weight for result, weight in results) / total_weight
+        weight_values = [weight for _, weight in results]
+        total_weight = sum(weight_values)
+        if total_weight == 0:
+            total_weight = float(len(results))
+            weight_values = [1.0] * len(results)
 
-        # Use the result with highest confidence for position/rotation data
-        best_result = max(results, key=lambda x: x[0].confidence)[0]
+        weighted_match = sum(result.percent_match * weight for (result, _), weight in zip(results, weight_values)) / total_weight
+        weighted_confidence = sum(result.confidence * weight for (result, _), weight in zip(results, weight_values)) / total_weight
+
+        if ecc_result and ecc_result in [r for r, _ in results]:
+            pose_result = ecc_result
+        elif tm_result and tm_result in [r for r, _ in results]:
+            pose_result = tm_result
+        else:
+            pose_result = max(results, key=lambda x: x[0].confidence)[0]
 
         return AlignmentResult(
-            success=weighted_match >= 20,  # Lower threshold - consider successful if match >= 20%
+            success=weighted_match >= 20,
             percent_match=weighted_match,
             confidence=weighted_confidence,
             method_used="hybrid",
-            position_offset=best_result.position_offset,
-            rotation_offset=best_result.rotation_offset,
-            scale_factor=best_result.scale_factor,
+            position_offset=pose_result.position_offset,
+            rotation_offset=pose_result.rotation_offset,
+            scale_factor=pose_result.scale_factor,
             instructions={},
-            keypoints_matched=best_result.keypoints_matched,
+            keypoints_matched=pose_result.keypoints_matched,
             processing_time=0,  # Will be set by caller
             timestamp=str(np.datetime64('now'))
         )
@@ -383,15 +696,14 @@ class AdvancedAlignmentDetector:
             )
             
             # Calculate position offset (center of template relative to image center)
-            img_center = (image.shape[1] // 2, image.shape[0] // 2)
-            template_center = (best_location[0] + (template_img.shape[1] * refined_scale) // 2,
-                             best_location[1] + (template_img.shape[0] * refined_scale) // 2)
+            img_center = (image.shape[1] / 2, image.shape[0] / 2)
+            template_center_x = best_location[0] + (template_img.shape[1] * refined_scale) / 2
+            template_center_y = best_location[1] + (template_img.shape[0] * refined_scale) / 2
             
-            position_offset = (template_center[0] - img_center[0], 
-                             template_center[1] - img_center[1])
-            
+            position_offset = (template_center_x - img_center[0], template_center_y - img_center[1])
+
             return AlignmentResult(
-                success=best_match >= 0.2,  # Lower threshold - detect even poorly aligned images
+                success=best_match >= 0.2,
                 percent_match=best_match * 100,
                 confidence=best_match,
                 method_used="template_matching_enhanced",
@@ -409,12 +721,12 @@ class AdvancedAlignmentDetector:
             return None
     
     def _sub_pixel_refinement(self, image: np.ndarray, template: np.ndarray, 
-                            rotation: float, scale: float, location: Tuple[int, int]) -> Tuple[float, float]:
+                              rotation: float, scale: float, location: Tuple[int, int]) -> Tuple[float, float]:
         """Sub-pixel refinement for rotation and scale accuracy"""
         try:
             # Create a finer search around the best rotation and scale
             rotation_refinement_range = 1.0  # degrees
-            scale_refinement_range = 0.01   # scale factor
+            scale_refinement_range = 0.01    # scale factor
             refinement_steps = 10
             
             best_refined_rotation = rotation
@@ -487,49 +799,56 @@ class AdvancedAlignmentDetector:
             if len(good_matches) < config["min_match_count"]:
                 return None
             
-            # Calculate homography
-            src_pts = np.float32([kp1[m.queryIdx].pt for m in good_matches]).reshape(-1, 1, 2)
-            dst_pts = np.float32([kp2[m.trainIdx].pt for m in good_matches]).reshape(-1, 1, 2)
+            # Find transformation from TEMPLATE to LIVE IMAGE
+            src_pts = np.float32([kp2[m.trainIdx].pt for m in good_matches]).reshape(-1, 1, 2)
+            dst_pts = np.float32([kp1[m.queryIdx].pt for m in good_matches]).reshape(-1, 1, 2)
             
             homography, mask = cv2.findHomography(src_pts, dst_pts, cv2.RANSAC, 5.0)
             
             if homography is None:
                 return None
             
+            # Project template corners onto the live image to find its position
+            h_template, w_template = template.image.shape[:2]
+            template_corners = np.float32([
+                [0, 0], [w_template - 1, 0], 
+                [w_template - 1, h_template - 1], [0, h_template - 1]
+            ]).reshape(-1, 1, 2)
+            
+            transformed_corners = cv2.perspectiveTransform(template_corners, homography)
+            
+            # Calculate the center of the detected object in the live image
+            detected_center = np.mean(transformed_corners, axis=0).ravel()
+            
+            # Calculate the center of the live image
+            h_image, w_image = image.shape[:2]
+            image_center = np.array([w_image / 2.0, h_image / 2.0])
+            
+            # Position offset is the delta between the detected object's center and the image's center
+            position_offset = (detected_center[0] - image_center[0], detected_center[1] - image_center[1])
+
             # Calculate alignment metrics
             inliers = np.sum(mask)
             match_ratio = inliers / len(good_matches)
             percent_match = min(100.0, match_ratio * 100)
             
-            # Extract transformation parameters with improved accuracy
-            # For simplicity, we'll use the center point transformation
-            h, w = image.shape[:2]
-            center = np.array([[[w//2, h//2]]], dtype=np.float32)
-            transformed_center = cv2.perspectiveTransform(center, homography)[0][0]
-            
-            template_center = np.array([template.image.shape[1]//2, template.image.shape[0]//2])
-            position_offset = (transformed_center[0] - template_center[0], 
-                             transformed_center[1] - template_center[1])
-            
-            # Improved rotation estimation from homography
+            # Extract transformation parameters
             rotation_offset = np.arctan2(homography[1, 0], homography[0, 0]) * 180 / np.pi
-            
-            # Estimate scale factor from homography
             scale_x = np.sqrt(homography[0, 0]**2 + homography[0, 1]**2)
             scale_y = np.sqrt(homography[1, 0]**2 + homography[1, 1]**2)
-            scale_factor = (scale_x + scale_y) / 2  # Average of x and y scales
+            scale_factor = (scale_x + scale_y) / 2
             
             # Normalize rotation to [-180, 180]
             rotation_offset = ((rotation_offset + 180) % 360) - 180
             
             return AlignmentResult(
-                success=percent_match >= 20,  # Lower threshold - consider successful if match >= 20%
+                success=percent_match >= 20,
                 percent_match=percent_match,
                 confidence=match_ratio,
                 method_used="sift_features_enhanced",
                 position_offset=position_offset,
                 rotation_offset=rotation_offset,
-                scale_factor=scale_factor,  # Now includes scale estimation
+                scale_factor=scale_factor,
                 instructions={},
                 keypoints_matched=inliers,
                 processing_time=0,
@@ -547,13 +866,13 @@ class AdvancedAlignmentDetector:
             
             # Detect Harris corners in input image
             harris_response = cv2.cornerHarris(image, 
-                                             config["block_size"],
-                                             config["ksize"],
-                                             config["k"])
+                                               config["block_size"],
+                                               config["ksize"],
+                                               config["k"])
             corners1 = cv2.goodFeaturesToTrack(image, 
-                                             maxCorners=100,
-                                             qualityLevel=config["threshold"],
-                                             minDistance=config["min_distance"])
+                                              maxCorners=100,
+                                              qualityLevel=config["threshold"],
+                                              minDistance=config["min_distance"])
             
             # Get template corners
             template_features = template.features.get('harris', {})
@@ -593,7 +912,7 @@ class AdvancedAlignmentDetector:
             percent_match = max(0, 100 * (1 - avg_distance / max_distance))
             
             return AlignmentResult(
-                success=percent_match >= 20,  # Lower threshold - consider successful if match >= 20%
+                success=percent_match >= 20,
                 percent_match=percent_match,
                 confidence=len(matches) / max(len(corners1), len(corners2)),
                 method_used="harris_corners",
@@ -640,40 +959,53 @@ class AdvancedAlignmentDetector:
             if len(good_matches) < config["min_match_count"]:
                 return None
             
-            # Calculate homography
-            src_pts = np.float32([kp1[m.queryIdx].pt for m in good_matches]).reshape(-1, 1, 2)
-            dst_pts = np.float32([kp2[m.trainIdx].pt for m in good_matches]).reshape(-1, 1, 2)
+            # Find transformation from TEMPLATE to LIVE IMAGE
+            src_pts = np.float32([kp2[m.trainIdx].pt for m in good_matches]).reshape(-1, 1, 2)
+            dst_pts = np.float32([kp1[m.queryIdx].pt for m in good_matches]).reshape(-1, 1, 2)
             
             homography, mask = cv2.findHomography(src_pts, dst_pts, cv2.RANSAC, 5.0)
             
             if homography is None:
                 return None
             
+            # Project template corners onto the live image to find its position
+            h_template, w_template = template.image.shape[:2]
+            template_corners = np.float32([
+                [0, 0], [w_template - 1, 0], 
+                [w_template - 1, h_template - 1], [0, h_template - 1]
+            ]).reshape(-1, 1, 2)
+            
+            transformed_corners = cv2.perspectiveTransform(template_corners, homography)
+            
+            # Calculate the center of the detected object in the live image
+            detected_center = np.mean(transformed_corners, axis=0).ravel()
+            
+            # Calculate the center of the live image
+            h_image, w_image = image.shape[:2]
+            image_center = np.array([w_image / 2.0, h_image / 2.0])
+            
+            # Position offset is the delta between the detected object's center and the image's center
+            position_offset = (detected_center[0] - image_center[0], detected_center[1] - image_center[1])
+
             # Calculate alignment metrics
             inliers = np.sum(mask)
             match_ratio = inliers / len(good_matches)
             percent_match = min(100.0, match_ratio * 100)
             
             # Extract transformation parameters
-            h, w = image.shape[:2]
-            center = np.array([[[w//2, h//2]]], dtype=np.float32)
-            transformed_center = cv2.perspectiveTransform(center, homography)[0][0]
-            
-            template_center = np.array([template.image.shape[1]//2, template.image.shape[0]//2])
-            position_offset = (transformed_center[0] - template_center[0], 
-                             transformed_center[1] - template_center[1])
-            
-            # Estimate rotation from homography
             rotation_offset = np.arctan2(homography[1, 0], homography[0, 0]) * 180 / np.pi
+            scale_x = np.sqrt(homography[0, 0]**2 + homography[0, 1]**2)
+            scale_y = np.sqrt(homography[1, 0]**2 + homography[1, 1]**2)
+            scale_factor = (scale_x + scale_y) / 2
             
             return AlignmentResult(
-                success=percent_match >= 20,  # Lower threshold - consider successful if match >= 20%
+                success=percent_match >= 20,
                 percent_match=percent_match,
                 confidence=match_ratio,
                 method_used="orb_features",
                 position_offset=position_offset,
                 rotation_offset=rotation_offset,
-                scale_factor=1.0,
+                scale_factor=scale_factor,
                 instructions={},
                 keypoints_matched=inliers,
                 processing_time=0,
@@ -689,31 +1021,46 @@ class AdvancedAlignmentDetector:
         instructions = {}
 
         # Convert pixel offsets to movement instructions
-        # Increased conversion factor to show larger corrections for misaligned images
-        pixel_to_mm = 0.5  # Increased from 0.1mm to 0.5mm per pixel
+        pixel_to_mm = 0.5
 
-        # Horizontal movement (moveRight)
+        # Position offset represents: "where the object IS relative to template position"
+        # Instructions represent: "how to move the object to match template"
+        # These have OPPOSITE signs
+        #
+        # Example: If position_offset.x = +10 (object is 10px to the RIGHT of where it should be)
+        #          Then moveRight = -10 (move LEFT to correct)
+        #
+        # Example: If position_offset.y = -10 (object is 10px ABOVE where it should be, negative Y)
+        #          Then moveUp = +10 (move DOWN/away to correct, positive moveUp)
+
+        # Horizontal movement (moveRight): negate the offset
         instructions['moveRight'] = -result.position_offset[0] * pixel_to_mm
 
-        # Vertical movement (moveUp) - note: Y axis is inverted in image coordinates
-        instructions['moveUp'] = result.position_offset[1] * pixel_to_mm
+        # Vertical movement (moveUp): negate the offset (Y axis is already in correct direction)
+        instructions['moveUp'] = -result.position_offset[1] * pixel_to_mm
 
-        # Rotation (rotateCCW) - use actual rotation offset directly
+        # Rotation (rotateCCW): negate the offset
         instructions['rotateCCW'] = -result.rotation_offset
 
-        # Distance adjustment (moveCloser) - based on scale factor with wider threshold
-        if result.scale_factor < 0.85:  # Wider threshold from 0.95
-            instructions['moveCloser'] = (1.0 - result.scale_factor) * 50  # Increased multiplier from 10 to 50
-        elif result.scale_factor > 1.15:  # Wider threshold from 1.05
-            instructions['moveCloser'] = -(result.scale_factor - 1.0) * 50  # Increased multiplier from 10 to 50
+        # Normalize rotation to [-90, 90] range since 110° CW == -70° CCW
+        while instructions['rotateCCW'] > 90:
+            instructions['rotateCCW'] -= 180
+        while instructions['rotateCCW'] < -90:
+            instructions['rotateCCW'] += 180
+
+        # Distance adjustment (moveCloser)
+        if result.scale_factor < 0.85:
+            instructions['moveCloser'] = (1.0 - result.scale_factor) * 50
+        elif result.scale_factor > 1.15:
+            instructions['moveCloser'] = -(result.scale_factor - 1.0) * 50
         else:
             instructions['moveCloser'] = 0.0
 
-        # Increase clamp ranges to allow larger corrections for misaligned images
-        instructions['moveRight'] = max(-200, min(200, instructions['moveRight']))  # Increased from ±50 to ±200
-        instructions['moveUp'] = max(-200, min(200, instructions['moveUp']))  # Increased from ±50 to ±200
-        instructions['rotateCCW'] = max(-45, min(45, instructions['rotateCCW']))  # Increased from ±30 to ±45
-        instructions['moveCloser'] = max(-100, min(100, instructions['moveCloser']))  # Increased from ±20 to ±100
+        # Clamp ranges to reasonable limits
+        instructions['moveRight'] = max(-200, min(200, instructions['moveRight']))
+        instructions['moveUp'] = max(-200, min(200, instructions['moveUp']))
+        instructions['rotateCCW'] = max(-90, min(90, instructions['rotateCCW']))  # Increased from ±45° to ±90°
+        instructions['moveCloser'] = max(-100, min(100, instructions['moveCloser']))
 
         return instructions
     
