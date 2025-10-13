@@ -45,7 +45,7 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       location: 'Material Intake',
       status: STREAM_URLS.rawMaterials ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.rawMaterials),
-      config: { width: 1280, height: 720, fps: 30 },
+      config: { width: 720, height: 540, fps: 30 },
       streamUrl: STREAM_URLS.rawMaterials,
       pipelineNodeId: 'raw-materials'
     },
@@ -55,7 +55,7 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       location: 'Assembly Line 1',
       status: STREAM_URLS.line1Main ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.line1Main),
-      config: { width: 1280, height: 720, fps: 30 },
+      config: { width: 720, height: 540, fps: 30 },
       streamUrl: STREAM_URLS.line1Main,
       pipelineNodeId: 'assembly-1'
     },
@@ -65,7 +65,7 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       location: 'Assembly Line 1',
       status: STREAM_URLS.line1Side ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.line1Side),
-      config: { width: 1280, height: 720, fps: 30 },
+      config: { width: 720, height: 540, fps: 30 },
       streamUrl: STREAM_URLS.line1Side,
       pipelineNodeId: 'quality-check'
     },
@@ -75,7 +75,7 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       location: 'Assembly Line 2',
       status: STREAM_URLS.line2Main ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.line2Main),
-      config: { width: 1920, height: 1080, fps: 30 },
+      config: { width: 720, height: 540, fps: 30 },
       streamUrl: STREAM_URLS.line2Main,
       pipelineNodeId: 'assembly-2'
     },
@@ -85,7 +85,7 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       location: 'Assembly Line 2',
       status: STREAM_URLS.line2Side ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.line2Side),
-      config: { width: 1920, height: 1080, fps: 30 },
+      config: { width: 720, height: 540, fps: 30 },
       streamUrl: STREAM_URLS.line2Side,
       pipelineNodeId: 'final-inspection'
     },
@@ -95,7 +95,7 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       location: 'Outbound QA',
       status: STREAM_URLS.finishedGoods ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.finishedGoods),
-      config: { width: 1280, height: 720, fps: 30 },
+      config: { width: 720, height: 540, fps: 30 },
       streamUrl: STREAM_URLS.finishedGoods,
       pipelineNodeId: 'finished-goods'
     }

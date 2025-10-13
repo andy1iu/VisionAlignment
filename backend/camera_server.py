@@ -57,8 +57,8 @@ app.add_middleware(
 
 class CameraConfig(BaseModel):
     device_id: Optional[str] = None
-    width: int = 1280
-    height: int = 720
+    width: int = 720  # Will be rotated 90° CW, so request 720 width
+    height: int = 540  # Will be rotated 90° CW, so request 540 height
     fps: int = 30
     exposure_time: Optional[float] = None
     gain: Optional[float] = None
@@ -273,6 +273,8 @@ class BaslerCameraManager:
     def grab_frame(self) -> Optional[np.ndarray]:
         """Grab a single frame from the camera"""
         try:
+            frame = None
+
             if self.mode == "stream":
                 if not self.is_capturing:
                     return None
@@ -280,30 +282,39 @@ class BaslerCameraManager:
                 if self.stream_handler == "opencv":
                     with self.frame_lock:
                         if self.latest_frame is not None:
-                            return self.latest_frame.copy()
+                            frame = self.latest_frame.copy()
+                    if frame is None:
+                        return None
+
+                elif self.stream_handler == "mjpeg":
+                    frame = self._read_mjpeg_frame()
+                    if frame is None:
+                        return None
+                else:
                     return None
 
-                if self.stream_handler == "mjpeg":
-                    return self._read_mjpeg_frame()
-
-                return None
-
-            if not self.camera or not self.is_capturing:
-                return None
-                
-            # Grab one image
-            grab_result = self.camera.RetrieveResult(5000, pylon.TimeoutHandling_ThrowException)
-            
-            if grab_result.GrabSucceeded():
-                # Convert to OpenCV format
-                image = self.converter.Convert(grab_result)
-                img = image.GetArray()
-                grab_result.Release()
-                return img
             else:
-                grab_result.Release()
-                return None
-                
+                if not self.camera or not self.is_capturing:
+                    return None
+
+                # Grab one image
+                grab_result = self.camera.RetrieveResult(5000, pylon.TimeoutHandling_ThrowException)
+
+                if grab_result.GrabSucceeded():
+                    # Convert to OpenCV format
+                    image = self.converter.Convert(grab_result)
+                    frame = image.GetArray()
+                    grab_result.Release()
+                else:
+                    grab_result.Release()
+                    return None
+
+            # Rotate frame 90 degrees clockwise for vertical orientation
+            if frame is not None:
+                frame = cv2.rotate(frame, cv2.ROTATE_90_CLOCKWISE)
+
+            return frame
+
         except Exception as e:
             logger.error(f"Failed to grab frame: {e}")
             return None
@@ -848,8 +859,8 @@ async def detect_alignment(request: Dict[str, Any]):
             "template": AlignmentMethod.TEMPLATE_MATCHING,
             "ecc": AlignmentMethod.ECC_ALIGNMENT,
             "hybrid": AlignmentMethod.HYBRID,
-            "orb": AlignmentMethod.ORB_FEATURES,
-            "sift": AlignmentMethod.SIFT_FEATURES
+            "orb": AlignmentMethod.HYBRID,  # ORB is part of hybrid method
+            "sift": AlignmentMethod.HYBRID  # SIFT is part of hybrid method
         }
         method_enum = method_map.get(method.lower(), AlignmentMethod.HYBRID)
         

@@ -95,8 +95,8 @@ class BaslerCameraService {
   private buildConfigPayload(config: CameraConfig) {
     return {
       device_id: config.deviceId,
-      width: config.width ?? 1280,
-      height: config.height ?? 720,
+      width: config.width ?? 720,  // Default 720 (becomes height after 90° rotation)
+      height: config.height ?? 540,  // Default 540 (becomes width after 90° rotation)
       fps: config.fps ?? 30,
       exposure_time: config.exposureTime,
       gain: config.gain,

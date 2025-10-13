@@ -1021,7 +1021,8 @@ class AdvancedAlignmentDetector:
         instructions = {}
 
         # Convert pixel offsets to movement instructions
-        pixel_to_mm = 0.5
+        # Updated for 540x720 resolution with vertical orientation
+        pixel_to_mm = 0.146
 
         # Position offset represents: "where the object IS relative to template position"
         # Instructions represent: "how to move the object to match template"

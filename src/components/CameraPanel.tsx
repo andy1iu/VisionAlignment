@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Camera, Eye, RotateCcw } from 'lucide-react'
 import { baslerCameraService, CameraConfig, CameraFrame } from '../services/cameraService'
 import { alignmentService } from '../services/alignmentService'
+import { timerService } from '../services/timerService'
 import './CameraPanel.css'
 
 interface CameraPanelProps {
@@ -29,11 +30,12 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [isCameraConnected, setIsCameraConnected] = useState(false)
   const [isCapturing, setIsCapturing] = useState(false)
+  const isCapturingRef = useRef(false)
   const [isCapturingTemplate, setIsCapturingTemplate] = useState(false)
   const [isLoadingTemplate, setIsLoadingTemplate] = useState(false)
   const [cameraSettings] = useState<CameraConfig>({
-    width: 1280,
-    height: 720,
+    width: 720,  // Request 720 width (will become height after 90° CW rotation)
+    height: 540,  // Request 540 height (will become width after 90° CW rotation)
     fps: 30
   })
   const [snapshot, setSnapshot] = useState<string | null>(null)
@@ -42,9 +44,6 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   const [capturedFrame, setCapturedFrame] = useState<string | null>(null)
   const [countdown, setCountdown] = useState<number>(30)
   const [isComparingAlignment, setIsComparingAlignment] = useState(false)
-  const autoCompareTimerRef = useRef<number | null>(null)
-  const countdownIntervalRef = useRef<number | null>(null)
-  const [lastAlignmentResult, setLastAlignmentResult] = useState<any>(null)
 
   useEffect(() => {
     if (!streamUrl) {
@@ -89,11 +88,13 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         unsubscribe = await baslerCameraService.subscribe(cameraId, handleFrameCapture)
         if (isMounted) {
           setIsCapturing(true)
+          isCapturingRef.current = true
         }
       } catch (error) {
         console.error('Failed to subscribe to camera stream:', error)
         if (isMounted) {
           setIsCapturing(false)
+          isCapturingRef.current = false
         }
       }
     }
@@ -106,6 +107,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         unsubscribe()
       }
       setIsCapturing(false)
+      isCapturingRef.current = false
     }
   }, [cameraId, streamUrl])
 
@@ -172,20 +174,16 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
 
   // Stop the auto-compare timer
   const stopAutoCompareTimer = useCallback(() => {
-    if (autoCompareTimerRef.current) {
-      clearInterval(autoCompareTimerRef.current)
-      autoCompareTimerRef.current = null
+    if (templateId && templateId !== 'N/A') {
+      timerService.stopTimer(cameraId, templateId)
     }
-    if (countdownIntervalRef.current) {
-      clearInterval(countdownIntervalRef.current)
-      countdownIntervalRef.current = null
-    }
-    setCountdown(30)
-  }, [])
+  }, [cameraId, templateId])
 
   // Auto-capture and compare frame every 30 seconds
   const captureAndCompareFrame = useCallback(async () => {
-    if (!canvasRef.current || !isCapturing || !templateId || templateId === 'N/A') {
+    // Use ref instead of state to get current value
+    if (!canvasRef.current || !isCapturingRef.current || !templateId || templateId === 'N/A') {
+      console.log(`[CameraPanel] Skipping capture: canvas=${!!canvasRef.current}, capturing=${isCapturingRef.current}, templateId=${templateId}`)
       return
     }
 
@@ -208,10 +206,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         console.log(`   Rotate CCW: ${result.instructions.rotateCCW?.toFixed(2) || 'N/A'}°`)
         console.log(`   Move Closer: ${result.instructions.moveCloser?.toFixed(2) || 'N/A'} mm`)
 
-        // Store result and trigger callback if provided
-        setLastAlignmentResult(result)
-
-        // If there's a callback to update parent component with alignment result
+        // Trigger callback to update parent component with alignment result
         if (alignmentService.onAlignmentResult) {
           alignmentService.onAlignmentResult(result)
         }
@@ -222,11 +217,8 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
       console.error('Failed to capture and compare frame:', error)
     } finally {
       setIsComparingAlignment(false)
-
-      // Reset countdown for next capture
-      setCountdown(30)
     }
-  }, [cameraId, isCapturing, templateId])
+  }, [cameraId, templateId])
 
   // Start the auto-compare timer
   const startAutoCompareTimer = useCallback((reset = false) => {
@@ -235,36 +227,65 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     }
 
     if (reset) {
-      stopAutoCompareTimer()
-    } else if (autoCompareTimerRef.current || countdownIntervalRef.current) {
-      // Timer already running, no need to restart
+      timerService.resetTimer(cameraId, templateId)
+    }
+
+    // Start the global timer
+    timerService.startTimer(cameraId, templateId, 30000, captureAndCompareFrame)
+
+    console.log(`Started auto-compare timer for ${cameraId}::${templateId} (30s interval)`)
+  }, [cameraId, templateId, captureAndCompareFrame])
+
+  // Update the timer callback on mount and whenever captureAndCompareFrame changes
+  useEffect(() => {
+    if (!templateId || templateId === 'N/A') {
       return
     }
 
-    setCountdown(30)
+    // Check if a timer is already running for this camera
+    if (timerService.isTimerRunning(cameraId, templateId)) {
+      // Update the callback to use the latest closure
+      // This ensures that when the component remounts (e.g., after navigating away and back),
+      // the timer uses the fresh callback with the new canvas ref
+      timerService.updateCallback(cameraId, templateId, captureAndCompareFrame)
+      console.log(`[CameraPanel] Updated callback for existing timer ${cameraId}::${templateId}`)
+    }
+  }, [cameraId, templateId, captureAndCompareFrame])
 
-    countdownIntervalRef.current = window.setInterval(() => {
-      setCountdown(prev => {
-        if (prev <= 1) {
-          return 30
-        }
-        return prev - 1
-      })
-    }, 1000)
+  // Force callback update on every mount (when isCapturing becomes true)
+  useEffect(() => {
+    if (!templateId || templateId === 'N/A' || !isCapturing) {
+      return
+    }
 
-    autoCompareTimerRef.current = window.setInterval(() => {
-      captureAndCompareFrame()
-    }, 30000)
+    // When the camera starts capturing, update the timer callback if a timer exists
+    if (timerService.isTimerRunning(cameraId, templateId)) {
+      console.log(`[CameraPanel] Camera is capturing, forcing callback update for ${cameraId}::${templateId}`)
+      timerService.updateCallback(cameraId, templateId, captureAndCompareFrame)
+    }
+  }, [cameraId, templateId, isCapturing, captureAndCompareFrame])
 
-    console.log('Started auto-compare timer (30s interval)')
-  }, [templateId, stopAutoCompareTimer, captureAndCompareFrame])
+  // Subscribe to countdown updates from the global timer service
+  useEffect(() => {
+    if (!templateId || templateId === 'N/A') {
+      return
+    }
 
-  // Cleanup timers on unmount
+    // Subscribe to countdown updates
+    const unsubscribe = timerService.subscribeToCountdown(cameraId, templateId, (remaining) => {
+      setCountdown(remaining)
+    })
+
+    return unsubscribe
+  }, [cameraId, templateId])
+
+  // Cleanup timers on unmount (but don't stop them - they persist globally)
   useEffect(() => {
     return () => {
-      stopAutoCompareTimer()
+      // Don't stop the timer on unmount - it should persist across navigation
+      // The timer will continue running and sync when the component remounts
     }
-  }, [stopAutoCompareTimer])
+  }, [])
 
   // Load template when templateId changes
   useEffect(() => {
