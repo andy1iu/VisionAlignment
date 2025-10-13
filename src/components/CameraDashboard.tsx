@@ -12,7 +12,6 @@ import {
 } from 'lucide-react'
 import { CameraConfig, CameraFrame, baslerCameraService } from '../services/cameraService'
 import { STREAM_URLS } from '../config/streamUrls'
-import AlignmentView from './AlignmentView'
 import CameraPreview from './CameraPreview'
 import './CameraDashboard.css'
 
@@ -25,11 +24,12 @@ export interface CameraView {
   config: CameraConfig
   lastFrame?: CameraFrame
   streamUrl?: string
+  pipelineNodeId?: string
 }
 
 interface CameraDashboardProps {
   onBackToMain: () => void
-  onSelectCamera: (cameraId: string) => void
+  onSelectCamera: (cameraId: string, pipelineNodeId?: string) => void
 }
 
 const CameraDashboard: React.FC<CameraDashboardProps> = ({ 
@@ -37,8 +37,6 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
   onSelectCamera
 }) => {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
-  const [selectedCamera, setSelectedCamera] = useState<string | null>(null)
-  
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [cameras, setCameras] = useState<CameraView[]>([
     {
@@ -48,7 +46,8 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       status: STREAM_URLS.rawMaterials ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.rawMaterials),
       config: { width: 1280, height: 720, fps: 30 },
-      streamUrl: STREAM_URLS.rawMaterials
+      streamUrl: STREAM_URLS.rawMaterials,
+      pipelineNodeId: 'raw-materials'
     },
     {
       id: 'camera-line1-main',
@@ -57,7 +56,8 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       status: STREAM_URLS.line1Main ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.line1Main),
       config: { width: 1280, height: 720, fps: 30 },
-      streamUrl: STREAM_URLS.line1Main
+      streamUrl: STREAM_URLS.line1Main,
+      pipelineNodeId: 'assembly-1'
     },
     {
       id: 'camera-line1-side',
@@ -66,7 +66,8 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       status: STREAM_URLS.line1Side ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.line1Side),
       config: { width: 1280, height: 720, fps: 30 },
-      streamUrl: STREAM_URLS.line1Side
+      streamUrl: STREAM_URLS.line1Side,
+      pipelineNodeId: 'quality-check'
     },
     {
       id: 'camera-line2-main',
@@ -75,7 +76,8 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       status: STREAM_URLS.line2Main ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.line2Main),
       config: { width: 1920, height: 1080, fps: 30 },
-      streamUrl: STREAM_URLS.line2Main
+      streamUrl: STREAM_URLS.line2Main,
+      pipelineNodeId: 'assembly-2'
     },
     {
       id: 'camera-line2-side',
@@ -84,7 +86,8 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       status: STREAM_URLS.line2Side ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.line2Side),
       config: { width: 1920, height: 1080, fps: 30 },
-      streamUrl: STREAM_URLS.line2Side
+      streamUrl: STREAM_URLS.line2Side,
+      pipelineNodeId: 'final-inspection'
     },
     {
       id: 'camera-finished-goods',
@@ -93,29 +96,13 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
       status: STREAM_URLS.finishedGoods ? 'connected' : 'disconnected',
       isActive: Boolean(STREAM_URLS.finishedGoods),
       config: { width: 1280, height: 720, fps: 30 },
-      streamUrl: STREAM_URLS.finishedGoods
+      streamUrl: STREAM_URLS.finishedGoods,
+      pipelineNodeId: 'finished-goods'
     }
   ])
 
   const [isRefreshing, setIsRefreshing] = useState(false)
 
-  // Alignment data for the selected camera
-  const [alignmentData] = useState({
-    percentMatch: 0,
-    masterId: 'N/A',
-    timestamp: 'N/A',
-    instructions: {
-      moveRight: 0,
-      moveUp: 0,
-      rotateCCW: 0,
-      moveCloser: 0
-    }
-  })
-
-  const [isLiveView, setIsLiveView] = useState(true)
-  const [auditEntries, setAuditEntries] = useState([])
-  const [alerts] = useState([])
-  const [showSMSSettings, setShowSMSSettings] = useState(false)
   const [snapshotModal, setSnapshotModal] = useState<{ title: string; image: string } | null>(null)
 
   const handlePreviewStatusChange = useCallback((cameraId: string, hasFeed: boolean) => {
@@ -139,8 +126,8 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
 
 
   const handleCameraSelect = (cameraId: string) => {
-    setSelectedCamera(cameraId)
-    onSelectCamera(cameraId)
+    const camera = cameras.find(c => c.id === cameraId)
+    onSelectCamera(cameraId, camera?.pipelineNodeId)
   }
 
   const handleRefresh = async () => {
@@ -149,52 +136,6 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
     await new Promise(resolve => setTimeout(resolve, 1000))
     setIsRefreshing(false)
   }
-
-  // Handler functions for alignment view
-  const handleToggleView = () => {
-    const newView = !isLiveView
-    setIsLiveView(newView)
-  }
-
-  const handleClearAuditHistory = () => {
-    setAuditEntries([])
-  }
-
-  const handleExportAuditHistory = () => {
-    // Export functionality
-  }
-
-  const handleAcknowledgeAlert = () => {
-    // Alert acknowledgment
-  }
-
-  const handleDismissAlert = () => {
-    // Alert dismissal
-  }
-
-  const handleSendNotification = () => {
-    // Send notification
-  }
-
-  const handleToggleSound = () => {
-    // Toggle sound
-  }
-
-  const handleOpenSMSSettings = () => {
-    setShowSMSSettings(true)
-  }
-
-  const handleCloseSMSSettings = () => {
-    setShowSMSSettings(false)
-  }
-
-  const handleOpenDashboard = () => {
-    setSelectedCamera(null)
-  }
-
-  const selectedCameraData = selectedCamera
-    ? cameras.find(camera => camera.id === selectedCamera) || null
-    : null
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -218,31 +159,6 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
   const activeCameras = cameras.filter(c => c.isActive).length
 
   // If a camera is selected, render only the AlignmentView without any container
-  if (selectedCamera && selectedCameraData) {
-    return (
-      <AlignmentView
-        alignmentData={alignmentData}
-        isLiveView={isLiveView}
-        auditEntries={auditEntries}
-        alerts={alerts}
-        showSMSSettings={showSMSSettings}
-        onToggleView={handleToggleView}
-        onClearAuditHistory={handleClearAuditHistory}
-        onExportAuditHistory={handleExportAuditHistory}
-        onAcknowledgeAlert={handleAcknowledgeAlert}
-        onDismissAlert={handleDismissAlert}
-        onSendNotification={handleSendNotification}
-        onToggleSound={handleToggleSound}
-        onOpenSMSSettings={handleOpenSMSSettings}
-        onCloseSMSSettings={handleCloseSMSSettings}
-        onOpenDashboard={handleOpenDashboard}
-        onBackToGrid={() => setSelectedCamera(null)}
-        cameraId={selectedCameraData.id}
-        cameraStreamUrl={selectedCameraData.streamUrl}
-      />
-    )
-  }
-
   // If no camera is selected, render the camera dashboard
   return (
     <>
@@ -313,7 +229,7 @@ const CameraDashboard: React.FC<CameraDashboardProps> = ({
               return (
               <motion.div
                 key={camera.id}
-                className={`camera-card ${camera.isActive ? 'active' : ''} ${selectedCamera === camera.id ? 'selected' : ''}`}
+                className={`camera-card ${camera.isActive ? 'active' : ''}`}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.1 }}

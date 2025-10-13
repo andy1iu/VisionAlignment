@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Camera, Eye, RotateCcw } from 'lucide-react'
 import { baslerCameraService, CameraConfig, CameraFrame } from '../services/cameraService'
@@ -155,7 +155,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
             }
 
             // Start the auto-compare timer after template is captured
-            startAutoCompareTimer()
+            startAutoCompareTimer(true)
           } else {
             console.error(`Failed to save template ${templateId} to backend`)
           }
@@ -170,8 +170,21 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     }
   }
 
+  // Stop the auto-compare timer
+  const stopAutoCompareTimer = useCallback(() => {
+    if (autoCompareTimerRef.current) {
+      clearInterval(autoCompareTimerRef.current)
+      autoCompareTimerRef.current = null
+    }
+    if (countdownIntervalRef.current) {
+      clearInterval(countdownIntervalRef.current)
+      countdownIntervalRef.current = null
+    }
+    setCountdown(30)
+  }, [])
+
   // Auto-capture and compare frame every 30 seconds
-  const captureAndCompareFrame = async () => {
+  const captureAndCompareFrame = useCallback(async () => {
     if (!canvasRef.current || !isCapturing || !templateId || templateId === 'N/A') {
       return
     }
@@ -205,7 +218,6 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
       } else {
         console.warn('❌ Alignment comparison failed:', result.error)
       }
-
     } catch (error) {
       console.error('Failed to capture and compare frame:', error)
     } finally {
@@ -214,53 +226,45 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
       // Reset countdown for next capture
       setCountdown(30)
     }
-  }
+  }, [cameraId, isCapturing, templateId])
 
   // Start the auto-compare timer
-  const startAutoCompareTimer = () => {
-    // Clear any existing timers
-    stopAutoCompareTimer()
+  const startAutoCompareTimer = useCallback((reset = false) => {
+    if (!templateId || templateId === 'N/A') {
+      return
+    }
 
-    // Reset countdown
+    if (reset) {
+      stopAutoCompareTimer()
+    } else if (autoCompareTimerRef.current || countdownIntervalRef.current) {
+      // Timer already running, no need to restart
+      return
+    }
+
     setCountdown(30)
 
-    // Start countdown interval (every second)
     countdownIntervalRef.current = window.setInterval(() => {
       setCountdown(prev => {
         if (prev <= 1) {
-          return 30 // Reset to 30 when it reaches 0
+          return 30
         }
         return prev - 1
       })
     }, 1000)
 
-    // Start the capture timer (every 30 seconds)
     autoCompareTimerRef.current = window.setInterval(() => {
       captureAndCompareFrame()
     }, 30000)
 
     console.log('Started auto-compare timer (30s interval)')
-  }
-
-  // Stop the auto-compare timer
-  const stopAutoCompareTimer = () => {
-    if (autoCompareTimerRef.current) {
-      clearInterval(autoCompareTimerRef.current)
-      autoCompareTimerRef.current = null
-    }
-    if (countdownIntervalRef.current) {
-      clearInterval(countdownIntervalRef.current)
-      countdownIntervalRef.current = null
-    }
-    setCountdown(30)
-  }
+  }, [templateId, stopAutoCompareTimer, captureAndCompareFrame])
 
   // Cleanup timers on unmount
   useEffect(() => {
     return () => {
       stopAutoCompareTimer()
     }
-  }, [])
+  }, [stopAutoCompareTimer])
 
   // Load template when templateId changes
   useEffect(() => {
@@ -271,14 +275,19 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
           if (templateData) {
             const templateImage = `data:image/jpeg;base64,${templateData.image_data}`
             setMasterTemplate(templateImage)
+            startAutoCompareTimer(true)
+            return
           }
         } catch (error) {
           console.error('Failed to load template:', error)
         }
       }
+      // If there is no valid template, reset local state and timers
+      setMasterTemplate(null)
+      stopAutoCompareTimer()
     }
     loadTemplate()
-  }, [templateId])
+  }, [templateId, startAutoCompareTimer, stopAutoCompareTimer])
 
   const openSnapshot = async () => {
     // First try to get the stored template from backend if templateId is available

@@ -26,15 +26,32 @@ interface MainDashboardProps {
 const MainDashboard: React.FC<MainDashboardProps> = () => {
   const [currentView, setCurrentView] = useState<'overview' | 'cameras' | 'camera-view' | 'analytics' | 'pipeline' | 'users' | 'settings'>('overview')
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [pipelineSelectedNodeId, setPipelineSelectedNodeId] = useState<string | null>(null)
 
-  const handleCameraSelect = (_cameraId: string) => {
-    // Camera selection is handled within CameraDashboard component
+  const handleCameraSelect = (_cameraId: string, pipelineNodeId?: string) => {
+    if (!pipelineNodeId) {
+      setPipelineSelectedNodeId(null)
+      return
+    }
+
+    if (pipelineSelectedNodeId === pipelineNodeId) {
+      setPipelineSelectedNodeId(null)
+      setTimeout(() => {
+        setPipelineSelectedNodeId(pipelineNodeId)
+      }, 0)
+    } else {
+      setPipelineSelectedNodeId(pipelineNodeId)
+    }
   }
 
   const handleBackToMain = () => {
     setCurrentView('overview')
+    setPipelineSelectedNodeId(null)
   }
 
+  const handlePipelineNodeSelect = (nodeId: string | null) => {
+    setPipelineSelectedNodeId(nodeId)
+  }
 
   const handleRefresh = async () => {
     setIsRefreshing(true)
@@ -173,16 +190,28 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
 
   if (currentView === 'cameras') {
     return (
-      <CameraDashboard 
-        onBackToMain={handleBackToMain}
-        onSelectCamera={handleCameraSelect}
-      />
+      <>
+        <CameraDashboard 
+          onBackToMain={handleBackToMain}
+          onSelectCamera={handleCameraSelect}
+        />
+        <FactoryPipeline 
+          selectedNodeId={pipelineSelectedNodeId}
+          onNodeSelect={handlePipelineNodeSelect}
+          showFullLayout={false}
+        />
+      </>
     )
   }
 
   if (currentView === 'pipeline') {
     return (
-      <FactoryPipeline onBack={handleBackToMain} />
+      <FactoryPipeline 
+        onBack={handleBackToMain} 
+        selectedNodeId={pipelineSelectedNodeId}
+        onNodeSelect={handlePipelineNodeSelect}
+        showFullLayout={true}
+      />
     )
   }
 

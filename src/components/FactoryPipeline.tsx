@@ -1,4 +1,4 @@
-import React, { useState, useEffect, FC, useMemo, useRef } from 'react';
+import React, { useState, useEffect, FC, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ArrowLeft, Play, Pause, Settings, Camera, CheckCircle, 
@@ -168,7 +168,19 @@ const connections = [
   { from: 'quality-check', to: 'finished-goods' }, { from: 'final-inspection', to: 'finished-goods' },
 ];
 
-const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
+interface FactoryPipelineProps {
+  onBack?: () => void;
+  selectedNodeId?: string | null;
+  onNodeSelect?: (nodeId: string | null) => void;
+  showFullLayout?: boolean;
+}
+
+const FactoryPipeline: FC<FactoryPipelineProps> = ({ 
+  onBack, 
+  selectedNodeId: externalSelectedNodeId, 
+  onNodeSelect,
+  showFullLayout = true
+}) => {
   const [nodes, setNodes] = useState<FactoryNode[]>(initialFactoryNodes);
   const [isRunning, setIsRunning] = useState(true);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -344,7 +356,7 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
     return node;
   }, [nodes, selectedNodeId]);
 
-  const captureTemplate = async (templateId: string) => {
+  const captureTemplate = useCallback(async (templateId: string) => {
     setIsCapturingTemplate(true);
     try {
       // Get current camera frame from the backend
@@ -375,9 +387,9 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
     } finally {
       setIsCapturingTemplate(false);
     }
-  };
+  }, []);
 
-  const switchToCameraStation = async (nodeId: string) => {
+  const switchToCameraStation = useCallback(async (nodeId: string) => {
     const node = nodes.find(n => n.id === nodeId);
     if (node?.type === 'camera-station' && node.templateId) {
       // Check if the template exists in available templates
@@ -400,29 +412,84 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
         }
       }
     }
-  };
+  }, [availableTemplates, captureTemplate, nodes]);
+
+  useEffect(() => {
+    if (typeof externalSelectedNodeId === 'undefined') {
+      return;
+    }
+
+    if (externalSelectedNodeId === null) {
+      if (showFullLayout) {
+        if (selectedNodeId !== null) {
+          setSelectedNodeId(null);
+        }
+      }
+      setShowAlignmentView(false);
+      return;
+    }
+
+    const targetNode = nodes.find(n => n.id === externalSelectedNodeId);
+
+    if (externalSelectedNodeId !== selectedNodeId) {
+      setSelectedNodeId(externalSelectedNodeId);
+    }
+
+    if (targetNode?.type === 'camera-station') {
+      if (!showAlignmentView || selectedNodeId !== externalSelectedNodeId) {
+        setShowAlignmentView(true);
+        switchToCameraStation(externalSelectedNodeId);
+      }
+    } else {
+      setShowAlignmentView(false);
+    }
+  }, [externalSelectedNodeId, nodes, selectedNodeId, showAlignmentView, switchToCameraStation, showFullLayout]);
+
+  const handleCloseOverlay = useCallback(() => {
+    setShowAlignmentView(false);
+    if (onNodeSelect) {
+      onNodeSelect(null);
+    }
+  }, [onNodeSelect]);
 
   const handleNodeClick = (nodeId: string) => {
     const node = nodes.find(n => n.id === nodeId);
     console.log('Node clicked:', nodeId, 'Node type:', node?.type);
     
     if (selectedNodeId === nodeId) {
-      setSelectedNodeId(null);
-      setShowAlignmentView(false);
-    } else {
-      setSelectedNodeId(nodeId);
+      // Toggle overlay visibility when re-clicking the same node
+      if (showAlignmentView) {
+        setShowAlignmentView(false);
+        if (onNodeSelect) {
+          onNodeSelect(null);
+        }
+      } else if (node?.type === 'camera-station') {
+        setShowAlignmentView(true);
+        switchToCameraStation(nodeId);
+      } else {
+        setShowAlignmentView(false);
+      }
+      return;
     }
-    
-    // Show alignment view for camera stations and switch to that camera
+
+    setSelectedNodeId(nodeId);
+    if (onNodeSelect) {
+      onNodeSelect(nodeId);
+    }
+
     if (node?.type === 'camera-station') {
-      console.log('Camera station clicked, showing alignment view');
+      console.log('Camera station selected, showing alignment view');
       setShowAlignmentView(true);
       switchToCameraStation(nodeId);
+    } else {
+      setShowAlignmentView(false);
     }
   };
 
   return (
-    <div className="factory-pipeline">
+    <>
+      {showFullLayout && (
+        <div className="factory-pipeline">
       <div className="pipeline-header">
         <div className="header-left">
           {onBack && (
@@ -487,7 +554,7 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
                 {nodes.map((node) => (
                     <foreignObject key={node.id} x={node.x} y={node.y} width="120" height="120" style={{ overflow: 'visible' }}>
                         <div 
-                            className={`factory-node ${selectedNodeId === node.id ? 'selected' : ''} ${node.status === 'error' ? 'error' : ''} ${node.type === 'camera-station' ? 'camera-station' : ''}`}
+                            className={`factory-node ${selectedNodeId === node.id && showAlignmentView ? 'selected' : ''} ${node.status === 'error' ? 'error' : ''} ${node.type === 'camera-station' ? 'camera-station' : ''}`}
                             onClick={() => handleNodeClick(node.id)}
                         >
                             <div className="node-content">
@@ -589,99 +656,100 @@ const FactoryPipeline: FC<{onBack?: () => void}> = ({ onBack }) => {
           </div>
         </div>
       </div>
+        </div>
+      )}
       
       {/* Alignment View Overlay */}
-      <AnimatePresence>
-        {showAlignmentView && selectedNode?.type === 'camera-station' && (
-          <motion.div 
-            className="alignment-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            style={{ 
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: 'rgba(0, 0, 0, 0.6)',
-              zIndex: 9999,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-          >
-            <div className="alignment-overlay-content">
-              <div className="alignment-header">
-                <h3>Camera Station: {selectedNode.name}</h3>
-                <button 
-                  className="close-alignment-btn"
-                  onClick={() => setShowAlignmentView(false)}
-                >
-                  ×
-                </button>
-              </div>
-              <div className="alignment-preview">
-                <AlignmentView
-                  alignmentData={selectedNode.alignmentData || {
-                    percentMatch: 0,
-                    masterId: selectedNode.templateId || 'Unknown',
-                    timestamp: new Date().toLocaleTimeString(),
-                    instructions: { moveRight: 0, moveUp: 0, rotateCCW: 0, moveCloser: 0 }
-                  }}
-                  isLiveView={true}
-                  auditEntries={[]}
-                  alerts={[]}
-                  showSMSSettings={false}
-                  showHeader={false}
-                  onToggleView={() => {}}
-                  onClearAuditHistory={() => {}}
-                  onExportAuditHistory={() => {}}
-                  onAcknowledgeAlert={() => {}}
-                  onDismissAlert={() => {}}
-                  onSendNotification={() => {}}
-                  onToggleSound={() => {}}
-                  onOpenSMSSettings={() => {}}
-                  onCloseSMSSettings={() => {}}
-                  onOpenDashboard={() => {}}
-                  onBackToGrid={() => setShowAlignmentView(false)}
-                  cameraId={selectedNode.id}
-                  cameraStreamUrl={selectedNode.streamUrl}
-                  useRealAlignment={true}
-                  availableTemplates={availableTemplates}
-                  selectedTemplate={selectedNode.templateId || undefined}
-                  onStartRealAlignment={() => {
-                    if (selectedNode.templateId) {
-                      alignmentService.startContinuousDetection(selectedNode.templateId, 'hybrid', 1000);
-                    }
-                  }}
-                  onStopRealAlignment={() => {
-                    alignmentService.stopContinuousDetection();
-                  }}
-                  onTemplateChange={(templateId) => {
-                    setNodes(currentNodes =>
-                      currentNodes.map(node =>
-                        node.id === selectedNodeId
-                          ? { ...node, templateId }
-                          : node
-                      )
-                    );
-                  }}
-                  onTemplateCaptured={(templateId) => {
-                    console.log(`Template ${templateId} captured successfully`);
-                    // Reload templates to update the list
-                    alignmentService.getTemplates().then(templates => {
-                      setAvailableTemplates(templates);
-                    });
-                  }}
-                />
-              </div>
+      {selectedNode?.type === 'camera-station' && (
+        <motion.div 
+          className="alignment-overlay"
+          initial={false}
+          animate={{ opacity: showAlignmentView ? 1 : 0 }}
+          transition={{ duration: 0.2 }}
+          style={{ 
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0, 0, 0, 0.6)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: showAlignmentView ? 'auto' : 'none',
+            visibility: showAlignmentView ? 'visible' : 'hidden'
+          }}
+        >
+          <div className="alignment-overlay-content">
+            <div className="alignment-header">
+              <h3>Camera Station: {selectedNode.name}</h3>
+              <button 
+                className="close-alignment-btn"
+                onClick={handleCloseOverlay}
+              >
+                ×
+              </button>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+            <div className="alignment-preview">
+              <AlignmentView
+                alignmentData={selectedNode.alignmentData || {
+                  percentMatch: 0,
+                  masterId: selectedNode.templateId || 'Unknown',
+                  timestamp: new Date().toLocaleTimeString(),
+                  instructions: { moveRight: 0, moveUp: 0, rotateCCW: 0, moveCloser: 0 }
+                }}
+                isLiveView={true}
+                auditEntries={[]}
+                alerts={[]}
+                showSMSSettings={false}
+                showHeader={false}
+                onToggleView={() => {}}
+                onClearAuditHistory={() => {}}
+                onExportAuditHistory={() => {}}
+                onAcknowledgeAlert={() => {}}
+                onDismissAlert={() => {}}
+                onSendNotification={() => {}}
+                onToggleSound={() => {}}
+                onOpenSMSSettings={() => {}}
+                onCloseSMSSettings={() => {}}
+                onOpenDashboard={() => {}}
+                onBackToGrid={handleCloseOverlay}
+                cameraId={selectedNode.id}
+                cameraStreamUrl={selectedNode.streamUrl}
+                useRealAlignment={true}
+                availableTemplates={availableTemplates}
+                selectedTemplate={selectedNode.templateId || undefined}
+                onStartRealAlignment={() => {
+                  if (selectedNode.templateId) {
+                    alignmentService.startContinuousDetection(selectedNode.templateId, 'hybrid', 1000);
+                  }
+                }}
+                onStopRealAlignment={() => {
+                  alignmentService.stopContinuousDetection();
+                }}
+                onTemplateChange={(templateId) => {
+                  setNodes(currentNodes =>
+                    currentNodes.map(node =>
+                      node.id === selectedNodeId
+                        ? { ...node, templateId }
+                        : node
+                    )
+                  );
+                }}
+                onTemplateCaptured={(templateId) => {
+                  console.log(`Template ${templateId} captured successfully`);
+                  // Reload templates to update the list
+                  alignmentService.getTemplates().then(templates => {
+                    setAvailableTemplates(templates);
+                  });
+                }}
+              />
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </>
   );
 };
 
