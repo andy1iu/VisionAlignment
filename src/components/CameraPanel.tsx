@@ -55,15 +55,17 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   const [isComparingAlignment, setIsComparingAlignment] = useState(false)
 
   useEffect(() => {
-    if (!streamUrl) {
-      setSnapshot(null)
-      setShowSnapshot(false)
-      return
-    }
+    const storedSnapshot = baslerCameraService.getMasterSnapshot(cameraId)
+    setSnapshot(storedSnapshot)
+    const storedCapturedFrame = baslerCameraService.getLatestCapturedFrame(cameraId)
+    setCapturedFrame(storedCapturedFrame)
+  }, [cameraId])
 
-    const existing = baslerCameraService.getMasterSnapshot(cameraId)
-    setSnapshot(existing)
-  }, [cameraId, streamUrl])
+  useEffect(() => {
+    if (!streamUrl) {
+      setShowSnapshot(false)
+    }
+  }, [streamUrl])
 
   const getMatchColor = (percent: number) => {
     if (percent === 0) return '#5f6368' // N/A state
@@ -202,6 +204,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
       // Capture current frame
       const dataUrl = canvasRef.current.toDataURL('image/png')
       setCapturedFrame(dataUrl)
+      baslerCameraService.setLatestCapturedFrame(cameraId, dataUrl)
 
       // Compare with template using backend - PASS THE CAMERA ID
       console.log(`Comparing frame with template ${templateId} on camera ${cameraId}`)

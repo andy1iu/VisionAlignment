@@ -66,6 +66,7 @@ interface CameraSession {
 class BaslerCameraService {
   private sessions = new Map<string, CameraSession>();
   private masterSnapshots = new Map<string, string>();
+  private latestCapturedFrames = new Map<string, string>();
 
   private getOrCreateSession(cameraId: string): CameraSession {
     let session = this.sessions.get(cameraId);
@@ -456,6 +457,7 @@ class BaslerCameraService {
 
     this.sessions.delete(cameraId);
     this.masterSnapshots.delete(cameraId);
+    this.latestCapturedFrames.delete(cameraId);
   }
 
   setMasterSnapshot(cameraId: string, dataUrl: string) {
@@ -464,6 +466,14 @@ class BaslerCameraService {
 
   getMasterSnapshot(cameraId: string): string | null {
     return this.masterSnapshots.get(cameraId) ?? null;
+  }
+
+  setLatestCapturedFrame(cameraId: string, dataUrl: string) {
+    this.latestCapturedFrames.set(cameraId, dataUrl);
+  }
+
+  getLatestCapturedFrame(cameraId: string): string | null {
+    return this.latestCapturedFrames.get(cameraId) ?? null;
   }
 }
 

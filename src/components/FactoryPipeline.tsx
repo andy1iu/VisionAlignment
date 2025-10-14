@@ -151,15 +151,20 @@ interface FactoryNode {
   templateId?: string;
 }
 
+const RAW_MATERIALS_STREAM_URL = STREAM_URLS.rawMaterials
 const LINE1_MAIN_STREAM_URL = STREAM_URLS.line1Main
+const LINE1_SIDE_STREAM_URL = STREAM_URLS.line1Side
+const LINE2_MAIN_STREAM_URL = STREAM_URLS.line2Main
+const LINE2_SIDE_STREAM_URL = STREAM_URLS.line2Side
+const FINISHED_GOODS_STREAM_URL = STREAM_URLS.finishedGoods
 
 const initialFactoryNodes: FactoryNode[] = [
-  { id: 'raw-materials', x: 50, y: 250, name: 'Raw Materials', lineLabel: 'Material Intake', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Package size={32} />, color: '#3b82f6', efficiency: 0, temp: 22, efficiencyHistory: [0], tempHistory: [22], cameraId: 'cam-raw-materials', templateId: 'RAW-MAT' },
-  { id: 'assembly-1', x: 300, y: 100, name: 'Main View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'processing', value: 0, unit: '% match', icon: <Wrench size={32} />, color: '#10b981', efficiency: 0, temp: 45, efficiencyHistory: [0], tempHistory: [45], cameraId: 'cam-line1-main', streamUrl: LINE1_MAIN_STREAM_URL, templateId: 'LINE1-MAIN' },
-  { id: 'quality-check', x: 550, y: 100, name: 'Side View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <CheckCircle size={32} />, color: '#f59e0b', efficiency: 0, temp: 30, efficiencyHistory: [0], tempHistory: [30], cameraId: 'cam-line1-side', templateId: 'LINE1-SIDE' },
-  { id: 'assembly-2', x: 300, y: 400, name: 'Main View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Settings size={32} />, color: '#8b5cf6', efficiency: 0, temp: 48, efficiencyHistory: [0], tempHistory: [48], cameraId: 'cam-line2-main', templateId: 'LINE2-MAIN' },
-  { id: 'final-inspection', x: 550, y: 400, name: 'Side View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'error', value: 0, unit: '% match', icon: <Camera size={32} />, color: '#ef4444', efficiency: 0, temp: 32, efficiencyHistory: [0], tempHistory: [32], cameraId: 'cam-line2-side', templateId: 'LINE2-SIDE' },
-  { id: 'finished-goods', x: 800, y: 250, name: 'Finished Goods', lineLabel: 'Outbound QA', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Activity size={32} />, color: '#059669', efficiency: 0, temp: 25, efficiencyHistory: [0], tempHistory: [25], cameraId: 'cam-finished-goods', templateId: 'FINISHED' },
+  { id: 'raw-materials', x: 50, y: 250, name: 'Raw Materials', lineLabel: 'Material Intake', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Package size={32} />, color: '#3b82f6', efficiency: 0, temp: 22, efficiencyHistory: [0], tempHistory: [22], cameraId: 'camera-raw-materials', streamUrl: RAW_MATERIALS_STREAM_URL, templateId: 'RAW-MAT' },
+  { id: 'assembly-1', x: 300, y: 100, name: 'Main View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'processing', value: 0, unit: '% match', icon: <Wrench size={32} />, color: '#10b981', efficiency: 0, temp: 45, efficiencyHistory: [0], tempHistory: [45], cameraId: 'camera-line1-main', streamUrl: LINE1_MAIN_STREAM_URL, templateId: 'LINE1-MAIN' },
+  { id: 'quality-check', x: 550, y: 100, name: 'Side View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <CheckCircle size={32} />, color: '#f59e0b', efficiency: 0, temp: 30, efficiencyHistory: [0], tempHistory: [30], cameraId: 'camera-line1-side', streamUrl: LINE1_SIDE_STREAM_URL, templateId: 'LINE1-SIDE' },
+  { id: 'assembly-2', x: 300, y: 400, name: 'Main View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Settings size={32} />, color: '#8b5cf6', efficiency: 0, temp: 48, efficiencyHistory: [0], tempHistory: [48], cameraId: 'camera-line2-main', streamUrl: LINE2_MAIN_STREAM_URL, templateId: 'LINE2-MAIN' },
+  { id: 'final-inspection', x: 550, y: 400, name: 'Side View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'error', value: 0, unit: '% match', icon: <Camera size={32} />, color: '#ef4444', efficiency: 0, temp: 32, efficiencyHistory: [0], tempHistory: [32], cameraId: 'camera-line2-side', streamUrl: LINE2_SIDE_STREAM_URL, templateId: 'LINE2-SIDE' },
+  { id: 'finished-goods', x: 800, y: 250, name: 'Finished Goods', lineLabel: 'Outbound QA', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Activity size={32} />, color: '#059669', efficiency: 0, temp: 25, efficiencyHistory: [0], tempHistory: [25], cameraId: 'camera-finished-goods', streamUrl: FINISHED_GOODS_STREAM_URL, templateId: 'FINISHED' },
 ];
 
 const connections = [
@@ -715,7 +720,7 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
                 onCloseSMSSettings={() => {}}
                 onOpenDashboard={() => {}}
                 onBackToGrid={handleCloseOverlay}
-                cameraId={selectedNode.id}
+                cameraId={selectedNode.cameraId ?? selectedNode.id}
                 cameraStreamUrl={selectedNode.streamUrl}
                 useRealAlignment={true}
                 availableTemplates={availableTemplates}
