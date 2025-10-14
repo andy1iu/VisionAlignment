@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Camera, Eye, RotateCcw, ArrowRight, ArrowUp, Move3D, Navigation } from 'lucide-react'
+import { Camera, Eye, RotateCcw, ArrowRight, ArrowUp, Move3D, Navigation, Gamepad2 } from 'lucide-react'
 import { baslerCameraService, CameraConfig, CameraFrame } from '../services/cameraService'
 import { alignmentService } from '../services/alignmentService'
 import { timerService } from '../services/timerService'
+import AlignmentGameOverlay from './AlignmentGameOverlay'
 import './CameraPanel.css'
 
 interface Instructions {
@@ -53,6 +54,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   const [capturedFrame, setCapturedFrame] = useState<string | null>(null)
   const [countdown, setCountdown] = useState<number>(30)
   const [isComparingAlignment, setIsComparingAlignment] = useState(false)
+  const [gameMode, setGameMode] = useState(false)
 
   useEffect(() => {
     const storedSnapshot = baslerCameraService.getMasterSnapshot(cameraId)
@@ -382,16 +384,24 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
           </div>
           <div className="snapshot-controls">
             <button
+              className={`snapshot-button secondary ${gameMode ? 'active' : ''}`}
+              onClick={() => setGameMode(!gameMode)}
+              title="Toggle game mode with directional arrows"
+            >
+              <Gamepad2 size={16} />
+              <span>Game Mode</span>
+            </button>
+            <button
               className="snapshot-button secondary"
               onClick={openSnapshot}
               disabled={(!snapshot && !templateId) || isLoadingTemplate}
             >
               <Eye size={16} />
               <span>
-                {isLoadingTemplate 
-                  ? 'Loading...' 
-                  : templateId 
-                    ? `View Template (${templateId})` 
+                {isLoadingTemplate
+                  ? 'Loading...'
+                  : templateId
+                    ? `View Template (${templateId})`
                     : 'View Master'
                 }
               </span>
@@ -403,8 +413,8 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
             >
               <Camera size={16} />
               <span>
-                {isCapturingTemplate 
-                  ? (templateId ? `Saving ${templateId}...` : 'Saving Template...') 
+                {isCapturingTemplate
+                  ? (templateId ? `Saving ${templateId}...` : 'Saving Template...')
                   : 'Capture Master'
                 }
               </span>
@@ -473,6 +483,13 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
                   }}
                 />
               )}
+
+              {/* Game Mode Overlay */}
+              <AlignmentGameOverlay
+                instructions={instructions}
+                percentMatch={percentMatch}
+                isActive={gameMode && percentMatch > 0}
+              />
             </div>
 
           </motion.div>

@@ -90,6 +90,22 @@
   background: #e4e7ea;
 }
 
+.snapshot-button.secondary.active {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  box-shadow: 0 0 20px rgba(102, 126, 234, 0.5);
+  animation: game-mode-pulse 2s ease-in-out infinite;
+}
+
+@keyframes game-mode-pulse {
+  0%, 100% {
+    box-shadow: 0 0 20px rgba(102, 126, 234, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 30px rgba(102, 126, 234, 0.8);
+  }
+}
+
 .capture-button {
   display: flex;
   align-items: center;

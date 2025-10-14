@@ -24,7 +24,9 @@
       "Bash(./test_comprehensive.sh:*)",
       "Bash(./test_synthetic.sh:*)",
       "Bash(./test_realistic.sh:*)",
-      "Bash(git checkout:*)"
+      "Bash(git checkout:*)",
+      "Bash(npm run dev)",
+      "Bash(npm install:*)"
     ],
     "deny": [],
     "ask": []

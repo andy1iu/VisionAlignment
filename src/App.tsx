@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
+import { Routes, Route } from 'react-router-dom'
 import AlignmentView from './components/AlignmentView'
 import MainDashboard from './components/MainDashboard'
+import DemoView from './components/DemoView'
 import { AuditEntry } from './components/AuditTrail'
 import { Alert } from './components/AlertSystem'
 import { auditService } from './services/auditService'
@@ -194,37 +196,40 @@ function App() {
   }
 
 
-  if (currentView === 'dashboard') {
-    return (
-      <MainDashboard />
-    )
-  }
-
   return (
-    <AlignmentView
-      alignmentData={alignmentData}
-      isLiveView={isLiveView}
-      auditEntries={auditEntries}
-      alerts={alerts}
-      showSMSSettings={showSMSSettings}
-      alignmentLogs={alignmentLogs}
-      onToggleView={handleToggleView}
-      onClearAuditHistory={handleClearAuditHistory}
-      onExportAuditHistory={handleExportAuditHistory}
-      onAcknowledgeAlert={handleAcknowledgeAlert}
-      onDismissAlert={handleDismissAlert}
-      onSendNotification={handleSendNotification}
-      onToggleSound={handleToggleSound}
-      onOpenSMSSettings={handleOpenSMSSettings}
-      onCloseSMSSettings={handleCloseSMSSettings}
-      onOpenDashboard={handleOpenDashboard}
-      useRealAlignment={useRealAlignment}
-      availableTemplates={availableTemplates}
-      selectedTemplate={selectedTemplate}
-      onStartRealAlignment={handleStartRealAlignment}
-      onStopRealAlignment={handleStopRealAlignment}
-      onTemplateChange={handleTemplateChange}
-    />
+    <Routes>
+      <Route path="/demo" element={<DemoView />} />
+      <Route path="/*" element={
+        currentView === 'dashboard' ? (
+          <MainDashboard />
+        ) : (
+          <AlignmentView
+            alignmentData={alignmentData}
+            isLiveView={isLiveView}
+            auditEntries={auditEntries}
+            alerts={alerts}
+            showSMSSettings={showSMSSettings}
+            alignmentLogs={alignmentLogs}
+            onToggleView={handleToggleView}
+            onClearAuditHistory={handleClearAuditHistory}
+            onExportAuditHistory={handleExportAuditHistory}
+            onAcknowledgeAlert={handleAcknowledgeAlert}
+            onDismissAlert={handleDismissAlert}
+            onSendNotification={handleSendNotification}
+            onToggleSound={handleToggleSound}
+            onOpenSMSSettings={handleOpenSMSSettings}
+            onCloseSMSSettings={handleCloseSMSSettings}
+            onOpenDashboard={handleOpenDashboard}
+            useRealAlignment={useRealAlignment}
+            availableTemplates={availableTemplates}
+            selectedTemplate={selectedTemplate}
+            onStartRealAlignment={handleStartRealAlignment}
+            onStopRealAlignment={handleStopRealAlignment}
+            onTemplateChange={handleTemplateChange}
+          />
+        )
+      } />
+    </Routes>
   )
 }
 

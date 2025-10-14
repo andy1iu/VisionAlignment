@@ -1,0 +1,50 @@
+TEMPLATE MATCHING ALGORITHM FLOW DIAGRAM
+==========================================
+
+INPUT STAGE
+-----------
+Live Camera Feed → Image Preprocessing → Grayscale Conversion
+Template Image → Feature Extraction → Master Template Storage
+
+PROCESSING STAGE (Parallel Execution)
+------------------------------------
+┌─────────────────┬─────────────────┬─────────────────┬─────────────────┐
+│ Template        │ SIFT Features   │ ORB Features    │ Harris Corners  │
+│ Matching        │                 │                 │                 │
+├─────────────────┼─────────────────┼─────────────────┼─────────────────┤
+│ • Multi-scale   │ • Keypoint      │ • FAST Corners  │ • Corner        │
+│   search        │   detection     │ • BRIEF         │   detection     │
+│ • Multi-        │ • Descriptor    │   descriptors   │ • Feature       │
+│   rotation      │   generation    │ • Hamming       │   matching      │
+│ • Correlation   │ • FLANN         │   distance      │ • Geometric     │
+│   matching      │   matching      │   matching      │   verification  │
+│ • Sub-pixel     │ • RANSAC        │ • Binary        │ • Position      │
+│   refinement    │   homography    │   matching      │   estimation    │
+└─────────────────┴─────────────────┴─────────────────┴─────────────────┘
+
+FUSION STAGE
+------------
+Results Collection → Confidence Scoring → Adaptive Weighting → Best Result Selection
+
+OUTPUT STAGE
+------------
+Position Offset (x, y) → Rotation Angle → Scale Factor → Confidence Score
+
+PERFORMANCE METRICS
+===================
+Method           | Match % | Time (ms) | Use Case
+-----------------|---------|-----------|------------------
+Template Match   | 92.2%   | 1200      | High accuracy
+ORB Features     | 92.2%   | 13        | Real-time
+SIFT Features    | 71.6%   | 144       | Robust matching
+Hybrid Method    | 92.2%   | 1200      | Best overall
+
+KEY INNOVATIONS
+===============
+1. Multi-Scale Pyramid Processing
+2. Adaptive Weighting System
+3. Early Termination Optimization
+4. Sub-pixel Refinement
+5. Parallel Processing (6 cores)
+6. Feature Caching
+7. Cross-check Validation

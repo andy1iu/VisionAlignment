@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
 import { motion } from 'framer-motion'
-import { 
-  Camera, 
-  Settings, 
+import {
+  Camera,
+  Settings,
   BarChart3,
   TrendingUp,
   TrendingDown,
@@ -14,16 +14,19 @@ import {
   Zap,
   Shield,
   Wifi,
-  WifiOff
+  WifiOff,
+  Gamepad2
 } from 'lucide-react'
 import CameraDashboard from './CameraDashboard'
 import FactoryPipeline from './FactoryPipeline'
+import { useNavigate } from 'react-router-dom'
 import './MainDashboard.css'
 
 interface MainDashboardProps {
 }
 
 const MainDashboard: React.FC<MainDashboardProps> = () => {
+  const navigate = useNavigate()
   const [currentView, setCurrentView] = useState<'overview' | 'cameras' | 'camera-view' | 'analytics' | 'pipeline' | 'users' | 'settings'>('overview')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [pipelineSelectedNodeId, setPipelineSelectedNodeId] = useState<string | null>(null)
@@ -83,6 +86,17 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
       status: 'active'
     },
     {
+      id: 'demo',
+      title: 'Gamified Demo',
+      description: 'Interactive alignment demo with scoring & achievements',
+      icon: Gamepad2,
+      color: '#667eea',
+      count: null,
+      trend: 'NEW',
+      status: 'active',
+      special: true
+    },
+    {
       id: 'analytics',
       title: 'Analytics & Reports',
       description: 'View performance metrics and reports',
@@ -92,7 +106,6 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
       trend: '+5',
       status: 'active'
     },
-
     {
       id: 'settings',
       title: 'System Settings',
@@ -257,11 +270,11 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
               {dashboardItems.map((item, index) => (
                 <motion.div
                   key={item.id}
-                  className={`dashboard-item ${item.status} ${item.id === 'cameras' ? 'glassmorphism' : ''}`}
+                  className={`dashboard-item ${item.status} ${item.id === 'cameras' ? 'glassmorphism' : ''} ${item.special ? 'special-demo' : ''}`}
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ delay: index * 0.1 }}
-                  onClick={() => setCurrentView(item.id as any)}
+                  onClick={() => item.id === 'demo' ? navigate('/demo') : setCurrentView(item.id as any)}
                   whileHover={{ scale: 1.02, y: -4 }}
                   whileTap={{ scale: 0.98 }}
                 >
