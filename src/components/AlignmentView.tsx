@@ -102,8 +102,8 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
       )}
       
       <div className="main-content">
-        <div className="left-panel">
-          <CameraPanel 
+        <div className="full-width-panel">
+          <CameraPanel
             isLiveView={isLiveView}
             onToggleView={onToggleView}
             morphValue={0}
@@ -112,64 +112,7 @@ const AlignmentView: React.FC<AlignmentViewProps> = ({
             streamUrl={cameraStreamUrl}
             templateId={selectedTemplate}
             onTemplateCaptured={onTemplateCaptured}
-          />
-          <div className="alignment-debug-panel">
-            <div className="alignment-debug-header">Alignment Debug Log</div>
-            <div className="alignment-debug-body">
-              {alignmentLogs.length === 0 ? (
-                <div className="alignment-debug-empty">No alignment activity yet.</div>
-              ) : (
-                alignmentLogs.slice(0, 20).map((entry, index) => (
-                  <div key={`${entry.timestamp}-${index}`} className={`alignment-debug-entry ${entry.level}`}>
-                    <div className="entry-meta">
-                      <span className="entry-time">{new Date(entry.timestamp).toLocaleTimeString()}</span>
-                      <span className="entry-level">{entry.level.toUpperCase()}</span>
-                    </div>
-                    <div className="entry-message">{entry.message}</div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-        
-        <div className="right-panel">
-          <GuidancePanel instructions={alignmentData.instructions} />
-        </div>
-      </div>
-
-      {/* Alignment Controls */}
-      {(onStartRealAlignment && onStopRealAlignment && onTemplateChange) && (
-        <div className="alignment-controls-container">
-          <AlignmentControls
-            useRealAlignment={useRealAlignment || false}
-            availableTemplates={availableTemplates || []}
-            selectedTemplate={selectedTemplate || ''}
-            onStartRealAlignment={onStartRealAlignment}
-            onStopRealAlignment={onStopRealAlignment}
-            onTemplateChange={onTemplateChange}
-          />
-        </div>
-      )}
-
-      <div className="bottom-panel">
-        <div className="bottom-left">
-          <AuditTrail 
-            entries={auditEntries}
-            onClearHistory={onClearAuditHistory}
-            onExportHistory={onExportAuditHistory}
-          />
-        </div>
-        
-        <div className="bottom-right">
-          <AlertSystem 
-            alerts={alerts}
-            onAcknowledgeAlert={onAcknowledgeAlert}
-            onDismissAlert={onDismissAlert}
-            onSendNotification={onSendNotification}
-            soundEnabled={true}
-            onToggleSound={onToggleSound}
-            onOpenSMSSettings={onOpenSMSSettings}
+            instructions={alignmentData.instructions}
           />
         </div>
       </div>

@@ -1,8 +1,8 @@
 .guidance-panel {
   display: flex;
   flex-direction: column;
-  height: 100%;
   width: 100%;
+  height: 100%;
   background: white;
   border-radius: 12px;
   box-shadow: 0 1px 2px 0 rgba(60, 64, 67, 0.3), 0 2px 6px 2px rgba(60, 64, 67, 0.15);
@@ -13,30 +13,31 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 16px 20px;
+  padding: 12px 16px;
   border-bottom: 1px solid #e8eaed;
   background: #f8f9fa;
-  font-size: 18px;
+  font-size: 14px;
   font-weight: 600;
   color: #202124;
 }
 
 .instructions-container {
   flex: 1;
-  padding: 20px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
   overflow-y: auto;
 }
 
 .instruction-item {
   display: flex;
+  flex-direction: row;
   align-items: center;
-  gap: 16px;
-  padding: 16px;
+  gap: 12px;
+  padding: 10px 12px;
   background: #f8f9fa;
-  border-radius: 12px;
+  border-radius: 10px;
   border: 1px solid #e8eaed;
   transition: all 0.2s ease;
 }
@@ -51,23 +52,28 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: 36px;
+  height: 36px;
   background: white;
-  border-radius: 12px;
+  border-radius: 8px;
   box-shadow: 0 1px 2px 0 rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
   flex-shrink: 0;
+}
+
+.instruction-icon svg {
+  width: 18px;
+  height: 18px;
 }
 
 .instruction-content {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .instruction-label {
-  font-size: 14px;
+  font-size: 11px;
   font-weight: 600;
   color: #202124;
 }
@@ -79,19 +85,19 @@
 }
 
 .value-number {
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 700;
   color: #202124;
 }
 
 .value-unit {
-  font-size: 14px;
+  font-size: 11px;
   font-weight: 500;
   color: #5f6368;
 }
 
 .instruction-progress {
-  width: 60px;
+  width: 50px;
   height: 4px;
   background: #e8eaed;
   border-radius: 2px;
@@ -106,7 +112,7 @@
 }
 
 .rotation-dial-container {
-  padding: 20px;
+  padding: 12px;
   border-top: 1px solid #e8eaed;
   background: #f8f9fa;
 }
@@ -114,9 +120,9 @@
 .rotation-dial-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-  font-size: 16px;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 11px;
   font-weight: 600;
   color: #202124;
 }
@@ -129,24 +135,22 @@
 }
 
 .dial-svg {
-  width: 80px;
-  height: 80px;
+  width: 60px;
+  height: 60px;
 }
 
 .dial-value {
-  font-size: 18px;
+  font-size: 14px;
   font-weight: 700;
   color: #202124;
-  padding: 8px 16px;
+  padding: 4px 10px;
   background: white;
-  border-radius: 20px;
+  border-radius: 12px;
   box-shadow: 0 1px 2px 0 rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
 }
 
 .guidance-footer {
-  padding: 16px 20px;
-  border-top: 1px solid #e8eaed;
-  background: #f8f9fa;
+  display: none;
 }
 
 .guidance-tip {

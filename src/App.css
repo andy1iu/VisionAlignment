@@ -13,19 +13,30 @@
   min-height: 0;
 }
 
+.full-width-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 16px;
+}
+
+.guidance-below-camera {
+  width: 100%;
+  max-width: 100%;
+}
+
 .left-panel {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  max-width: calc(100% - 336px);
-  min-height: 800px;
   gap: 16px;
 }
 
 .right-panel {
-  width: 320px;
-  min-width: 320px;
+  width: 280px;
+  min-width: 280px;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;

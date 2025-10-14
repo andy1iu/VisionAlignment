@@ -1,10 +1,17 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Camera, Eye, RotateCcw } from 'lucide-react'
+import { Camera, Eye, RotateCcw, ArrowRight, ArrowUp, Move3D, Navigation } from 'lucide-react'
 import { baslerCameraService, CameraConfig, CameraFrame } from '../services/cameraService'
 import { alignmentService } from '../services/alignmentService'
 import { timerService } from '../services/timerService'
 import './CameraPanel.css'
+
+interface Instructions {
+  moveRight: number
+  moveUp: number
+  rotateCCW: number
+  moveCloser: number
+}
 
 interface CameraPanelProps {
   isLiveView: boolean
@@ -15,17 +22,19 @@ interface CameraPanelProps {
   streamUrl?: string
   templateId?: string
   onTemplateCaptured?: (templateId: string) => void
+  instructions?: Instructions
 }
 
-const CameraPanel: React.FC<CameraPanelProps> = ({ 
-  isLiveView, 
-  onToggleView: _unusedToggle, 
-  morphValue, 
+const CameraPanel: React.FC<CameraPanelProps> = ({
+  isLiveView,
+  onToggleView: _unusedToggle,
+  morphValue,
   percentMatch,
   cameraId,
   streamUrl,
   templateId,
-  onTemplateCaptured
+  onTemplateCaptured,
+  instructions = { moveRight: 0, moveUp: 0, rotateCCW: 0, moveCloser: 0 }
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [isCameraConnected, setIsCameraConnected] = useState(false)
@@ -419,7 +428,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
                   style={{
                     width: '100%',
                     height: '100%',
-                    objectFit: 'cover'
+                    objectFit: 'contain'
                   }}
                 />
               ) : (
@@ -433,7 +442,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
                   </div>
                 </div>
               )}
-              
+
               <div className="feed-overlay">
                 {!isCameraConnected ? (
                   <div className="camera-status">
@@ -448,54 +457,106 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
                   </div>
                 ) : null}
               </div>
-              
+
               {morphValue > 0 && (
-                <motion.div 
+                <motion.div
                   className="morph-overlay"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: morphValue / 100 }}
                   style={{
-                    background: `linear-gradient(45deg, 
-                      rgba(26, 115, 232, ${morphValue / 200}) 0%, 
+                    background: `linear-gradient(45deg,
+                      rgba(26, 115, 232, ${morphValue / 200}) 0%,
                       rgba(19, 115, 51, ${morphValue / 200}) 100%)`
                   }}
                 />
               )}
             </div>
-            
+
           </motion.div>
         </AnimatePresence>
-      </div>
 
-      <div className="camera-controls">
-        <div className="control-info">
-          <span className="control-label">
-            {isLiveView ? 'Current misaligned view' : 'Synthesized corrected view'}
-          </span>
-          <span className="control-description">
-            {isLiveView
-              ? 'Shows current camera position with misalignment indicators'
-              : 'Shows predicted view after applying corrections'
-            }
-          </span>
+        {/* Movement Instructions Panel */}
+        <div className="instructions-sidebar">
+          <div className="instructions-sidebar-header">
+            <Navigation size={16} />
+            <span>Movement Instructions</span>
+          </div>
+          <div className="instructions-sidebar-content">
+            <div className="instruction-card">
+              <div className="instruction-icon-small" style={{ color: '#1a73e8' }}>
+                <ArrowRight size={20} />
+              </div>
+              <div className="instruction-info">
+                <div className="instruction-name">Move Right</div>
+                <div className="instruction-val">
+                  {instructions.moveRight === 0 ? 'N/A' : `${instructions.moveRight} mm`}
+                </div>
+              </div>
+            </div>
+
+            <div className="instruction-card">
+              <div className="instruction-icon-small" style={{ color: '#1a73e8' }}>
+                <ArrowUp size={20} />
+              </div>
+              <div className="instruction-info">
+                <div className="instruction-name">Move Up</div>
+                <div className="instruction-val">
+                  {instructions.moveUp === 0 ? 'N/A' : `${instructions.moveUp} mm`}
+                </div>
+              </div>
+            </div>
+
+            <div className="instruction-card">
+              <div className="instruction-icon-small" style={{ color: '#ea8600' }}>
+                <RotateCcw size={20} />
+              </div>
+              <div className="instruction-info">
+                <div className="instruction-name">Rotate CCW</div>
+                <div className="instruction-val">
+                  {instructions.rotateCCW === 0 ? 'N/A' : `${instructions.rotateCCW}°`}
+                </div>
+              </div>
+            </div>
+
+            <div className="instruction-card">
+              <div className="instruction-icon-small" style={{ color: '#137333' }}>
+                <Move3D size={20} />
+              </div>
+              <div className="instruction-info">
+                <div className="instruction-name">Move Closer</div>
+                <div className="instruction-val">
+                  {instructions.moveCloser === 0 ? 'N/A' : `${instructions.moveCloser} mm`}
+                </div>
+              </div>
+            </div>
+
+          </div>
         </div>
       </div>
 
       {/* Display template and captured frame side by side */}
-      {masterTemplate && (
-        <div className="comparison-panel">
-          <div className="comparison-item">
-            <div className="comparison-label">Master Template</div>
+      <div className="comparison-panel">
+        <div className="comparison-item">
+          <div className="comparison-label">Master Template</div>
+          {masterTemplate ? (
             <img src={masterTemplate} alt="Master Template" className="comparison-image" />
-          </div>
-          {capturedFrame && (
-            <div className="comparison-item">
-              <div className="comparison-label">Captured Frame (Live)</div>
-              <img src={capturedFrame} alt="Captured Frame" className="comparison-image" />
+          ) : (
+            <div className="comparison-image comparison-placeholder">
+              <span>No master template captured</span>
             </div>
           )}
         </div>
-      )}
+        <div className="comparison-item">
+          <div className="comparison-label">Captured Frame (Live)</div>
+          {capturedFrame ? (
+            <img src={capturedFrame} alt="Captured Frame" className="comparison-image" />
+          ) : (
+            <div className="comparison-image comparison-placeholder">
+              <span>No frame captured yet</span>
+            </div>
+          )}
+        </div>
+      </div>
 
       {showSnapshot && snapshot && (
         <div className="snapshot-modal" role="dialog" aria-label="Captured master image">

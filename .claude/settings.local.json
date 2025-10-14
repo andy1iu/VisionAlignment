@@ -7,7 +7,10 @@
       "Bash(lsof:*)",
       "Bash(xargs kill:*)",
       "Bash(pkill:*)",
-      "Bash(npm run build:*)"
+      "Bash(npm run build:*)",
+      "Bash(npx react-devtools:*)",
+      "Bash(sed:*)",
+      "Read(///**)"
     ],
     "deny": [],
     "ask": []
