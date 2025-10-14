@@ -14,15 +14,31 @@ import json
 import os
 from pathlib import Path
 import math
+import time
+from functools import lru_cache
 
 # Configure logging
 logger = logging.getLogger(__name__)
+
+@dataclass
+class ImageQualityMetrics:
+    """Metrics for assessing image quality"""
+    sharpness: float  # Laplacian variance (higher = sharper)
+    brightness: float  # Mean intensity
+    contrast: float  # Standard deviation of intensity
+    noise_level: float  # Estimated noise level
+    edge_density: float  # Ratio of edge pixels
+    quality_score: float  # Overall quality (0-1)
+    warnings: List[str]  # Quality warnings
 
 class AlignmentMethod(Enum):
     """Available alignment detection methods"""
     TEMPLATE_MATCHING = "template_matching"
     HYBRID = "hybrid"
     ECC_ALIGNMENT = "ecc_alignment"
+    SIFT_FEATURES = "sift_features"
+    ORB_FEATURES = "orb_features"
+    HARRIS_CORNERS = "harris_corners"
 
 @dataclass
 class AlignmentResult:
@@ -61,7 +77,18 @@ class AdvancedAlignmentDetector:
         self.sift_detector = cv2.SIFT_create()
         self.orb_detector = cv2.ORB_create(nfeatures=1000)
         self.matcher = cv2.BFMatcher()
-        
+
+        # Performance metrics tracking
+        self.performance_metrics = {
+            'method_times': {},
+            'method_successes': {},
+            'total_detections': 0
+        }
+
+        # Feature cache for avoiding recomputation
+        self._feature_cache = {}
+        self._cache_max_size = 10
+
         # Initialize feature detectors
         self._initialize_detectors()
         
@@ -142,7 +169,159 @@ class AdvancedAlignmentDetector:
             nlevels=orb_config["nlevels"],
             edgeThreshold=orb_config["edge_threshold"]
         )
-    
+
+    def assess_image_quality(self, image: np.ndarray) -> ImageQualityMetrics:
+        """
+        Assess image quality and provide recommendations
+        Returns metrics and warnings for poor quality images
+        """
+        # Convert to grayscale if needed
+        if len(image.shape) == 3:
+            gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        else:
+            gray = image.copy()
+
+        warnings = []
+
+        # 1. Sharpness (Laplacian variance)
+        laplacian = cv2.Laplacian(gray, cv2.CV_64F)
+        sharpness = laplacian.var()
+        if sharpness < 50:
+            warnings.append("Image is blurry (low sharpness)")
+
+        # 2. Brightness (mean intensity)
+        brightness = gray.mean()
+        if brightness < 50:
+            warnings.append("Image is too dark")
+        elif brightness > 200:
+            warnings.append("Image is overexposed")
+
+        # 3. Contrast (standard deviation)
+        contrast = gray.std()
+        if contrast < 20:
+            warnings.append("Image has low contrast")
+
+        # 4. Noise level estimation (using high-frequency content)
+        # Apply Gaussian blur and compute difference
+        blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+        noise = np.abs(gray.astype(float) - blurred.astype(float))
+        noise_level = noise.std()
+        if noise_level > 15:
+            warnings.append("Image has high noise level")
+
+        # 5. Edge density (ratio of edge pixels)
+        edges = cv2.Canny(gray, 50, 150)
+        edge_density = np.sum(edges > 0) / edges.size
+        if edge_density < 0.05:
+            warnings.append("Image has few detectable features")
+
+        # Overall quality score (0-1)
+        # Normalize and combine metrics
+        sharpness_score = min(1.0, sharpness / 200.0)
+        brightness_score = 1.0 - abs(brightness - 127.5) / 127.5
+        contrast_score = min(1.0, contrast / 50.0)
+        noise_score = max(0.0, 1.0 - noise_level / 20.0)
+        edge_score = min(1.0, edge_density / 0.15)
+
+        quality_score = (
+            sharpness_score * 0.3 +
+            brightness_score * 0.2 +
+            contrast_score * 0.2 +
+            noise_score * 0.15 +
+            edge_score * 0.15
+        )
+
+        return ImageQualityMetrics(
+            sharpness=sharpness,
+            brightness=brightness,
+            contrast=contrast,
+            noise_level=noise_level,
+            edge_density=edge_density,
+            quality_score=quality_score,
+            warnings=warnings
+        )
+
+    def _adaptive_preprocess(self, image: np.ndarray, quality: Optional[ImageQualityMetrics] = None) -> np.ndarray:
+        """
+        Adaptive preprocessing based on image quality
+        Automatically adjusts preprocessing steps based on image characteristics
+        """
+        # Assess quality if not provided
+        if quality is None:
+            quality = self.assess_image_quality(image)
+
+        # Convert to grayscale if needed
+        if len(image.shape) == 3:
+            gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        else:
+            gray = image.copy()
+
+        # Adaptive Gaussian blur based on noise level
+        if quality.noise_level > 10:
+            # High noise - use stronger blur
+            blur_size = 5
+            logger.info(f"High noise detected ({quality.noise_level:.2f}), applying stronger blur")
+        elif quality.noise_level > 5:
+            # Moderate noise
+            blur_size = 3
+        else:
+            # Low noise - minimal blur
+            blur_size = 3
+
+        blurred = cv2.GaussianBlur(gray, (blur_size, blur_size), 0)
+
+        # Adaptive histogram equalization based on contrast
+        if quality.contrast < 30:
+            # Low contrast - use CLAHE (Contrast Limited Adaptive Histogram Equalization)
+            clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+            equalized = clahe.apply(blurred)
+            logger.info(f"Low contrast detected ({quality.contrast:.2f}), applying CLAHE")
+        elif quality.contrast < 50:
+            # Moderate contrast - use standard histogram equalization
+            equalized = cv2.equalizeHist(blurred)
+        else:
+            # Good contrast - no equalization needed
+            equalized = blurred
+
+        # Adaptive sharpening based on sharpness
+        if quality.sharpness < 100:
+            # Low sharpness - apply sharpening
+            kernel = np.array([[-1, -1, -1],
+                             [-1,  9, -1],
+                             [-1, -1, -1]])
+            sharpened = cv2.filter2D(equalized, -1, kernel)
+            # Blend with original to avoid over-sharpening
+            result = cv2.addWeighted(equalized, 0.7, sharpened, 0.3, 0)
+            logger.info(f"Low sharpness detected ({quality.sharpness:.2f}), applying sharpening")
+        else:
+            result = equalized
+
+        return result
+
+    def recommend_alignment_method(self, image: np.ndarray) -> AlignmentMethod:
+        """
+        Recommend best alignment method based on image characteristics
+        Uses image quality metrics to intelligently select the most suitable method
+        """
+        quality = self.assess_image_quality(image)
+
+        # Decision tree based on image characteristics
+        if quality.edge_density > 0.15 and quality.sharpness > 150:
+            # High edge density and sharp - feature matching works best
+            return AlignmentMethod.SIFT_FEATURES
+        elif quality.sharpness < 50:
+            # Blurry image - template matching is more robust
+            return AlignmentMethod.TEMPLATE_MATCHING
+        elif quality.contrast < 30:
+            # Low contrast - ECC is more robust to contrast changes
+            return AlignmentMethod.ECC_ALIGNMENT
+        elif quality.noise_level > 15:
+            # Noisy image - ORB is more noise-resistant than SIFT
+            return AlignmentMethod.ORB_FEATURES
+        else:
+            # Good quality - use hybrid for best accuracy
+            return AlignmentMethod.HYBRID
+
     def add_master_template(self, template_id: str, image: np.ndarray,
                             metadata: Optional[Dict] = None) -> bool:
         """
@@ -187,24 +366,36 @@ class AdvancedAlignmentDetector:
             logger.error(f"Failed to add master template {template_id}: {e}")
             return False
     
-    def detect_alignment(self, image: np.ndarray, template_id: str, 
-                         method: AlignmentMethod = AlignmentMethod.HYBRID) -> Optional[AlignmentResult]:
+    def detect_alignment(self, image: np.ndarray, template_id: str,
+                         method: Optional[AlignmentMethod] = None,
+                         adaptive_preprocessing: bool = True) -> Optional[AlignmentResult]:
         """
         Detect alignment between input image and master template
-        
+
         Args:
             image: Input image to analyze (BGR format)
             template_id: ID of the master template to match against
-            method: Alignment detection method to use
-            
+            method: Alignment detection method to use (None = auto-select)
+            adaptive_preprocessing: If True, use adaptive preprocessing based on image quality
+
         Returns:
             AlignmentResult or None if detection failed
         """
         if template_id not in self.master_templates:
             logger.error(f"Template {template_id} not found")
             return None
-        
-        start_time = cv2.getTickCount()
+
+        # Assess image quality first
+        quality = self.assess_image_quality(image)
+        if quality.warnings:
+            logger.warning(f"Image quality issues detected: {', '.join(quality.warnings)}")
+
+        # Auto-select method if not provided
+        if method is None:
+            method = self.recommend_alignment_method(image)
+            logger.info(f"Auto-selected alignment method: {method.value} (quality score: {quality.quality_score:.2f})")
+
+        start_time = time.time()
 
         try:
             master_template = self.master_templates[template_id]
@@ -214,31 +405,50 @@ class AdvancedAlignmentDetector:
             if method == AlignmentMethod.ECC_ALIGNMENT:
                 result = self._ecc_alignment(image, master_template)
             else:
-                # Preprocess input image for feature-based methods
-                processed_image = self._preprocess_image(image)
+                # Use adaptive preprocessing if enabled
+                if adaptive_preprocessing:
+                    processed_image = self._adaptive_preprocess(image, quality)
+                else:
+                    processed_image = self._preprocess_image(image)
 
                 # Perform alignment detection based on method
                 if method == AlignmentMethod.HYBRID:
                     result = self._hybrid_alignment(image, processed_image, master_template)
                 elif method == AlignmentMethod.TEMPLATE_MATCHING:
                     result = self._template_matching_alignment(processed_image, master_template)
+                elif method == AlignmentMethod.SIFT_FEATURES:
+                    result = self._sift_alignment(processed_image, master_template)
+                elif method == AlignmentMethod.ORB_FEATURES:
+                    result = self._orb_alignment(processed_image, master_template)
+                elif method == AlignmentMethod.HARRIS_CORNERS:
+                    result = self._harris_alignment(processed_image, master_template)
                 else:
                     raise ValueError(f"Unknown alignment method: {method}")
-            
+
             if result:
                 # Calculate processing time
-                end_time = cv2.getTickCount()
-                result.processing_time = (end_time - start_time) / cv2.getTickFrequency()
-                
+                end_time = time.time()
+                result.processing_time = end_time - start_time
+
+                # Track performance metrics
+                method_name = method.value
+                if method_name not in self.performance_metrics['method_times']:
+                    self.performance_metrics['method_times'][method_name] = []
+                    self.performance_metrics['method_successes'][method_name] = 0
+
+                self.performance_metrics['method_times'][method_name].append(result.processing_time)
+                self.performance_metrics['method_successes'][method_name] += 1
+                self.performance_metrics['total_detections'] += 1
+
                 # Generate movement instructions
                 result.instructions = self._generate_movement_instructions(result)
-                
-                logger.info(f"Alignment detection completed: {result.percent_match:.2f}% match")
+
+                logger.info(f"Alignment detection completed: {result.percent_match:.2f}% match, {result.processing_time*1000:.1f}ms")
                 return result
-            
+
         except Exception as e:
             logger.error(f"Alignment detection failed: {e}")
-        
+
         return None
     
     def _preprocess_image(self, image: np.ndarray) -> np.ndarray:
@@ -644,69 +854,134 @@ class AdvancedAlignmentDetector:
         )
     
     def _template_matching_alignment(self, image: np.ndarray, template: MasterTemplate) -> Optional[AlignmentResult]:
-        """Perform template matching alignment"""
+        """Perform optimized template matching alignment with pyramid search and early termination"""
         try:
             template_img = template.image
             config = self.config["template_matching"]
-            
+
             best_match = 0
             best_location = None
             best_scale = 1.0
             best_rotation = 0.0
-            
+
             # Multi-scale template matching
             scale_range = config["scale_range"]
             scale_steps = config["scale_steps"]
             rotation_range = config["rotation_range"]
             rotation_steps = config["rotation_steps"]
-            
-            for scale in np.linspace(scale_range[0], scale_range[1], scale_steps):
+
+            # OPTIMIZATION 1: Pyramid/Coarse-to-Fine Search
+            # Start with coarse search, then refine around best matches
+            coarse_scale_steps = max(3, scale_steps // 2)
+            coarse_rotation_steps = max(15, rotation_steps // 6)
+
+            # Coarse search with fewer steps
+            coarse_scales = np.linspace(scale_range[0], scale_range[1], coarse_scale_steps)
+            coarse_rotations = np.linspace(rotation_range[0], rotation_range[1], coarse_rotation_steps)
+
+            for scale in coarse_scales:
                 # Resize template
                 h, w = template_img.shape
                 new_h, new_w = int(h * scale), int(w * scale)
                 if new_h < 10 or new_w < 10 or new_h > image.shape[0] or new_w > image.shape[1]:
                     continue
-                
+
                 resized_template = cv2.resize(template_img, (new_w, new_h))
-                
+
                 # Multi-rotation template matching
-                for rotation in np.linspace(rotation_range[0], rotation_range[1], rotation_steps):
+                for rotation in coarse_rotations:
                     # Rotate template
                     center = (new_w // 2, new_h // 2)
                     rotation_matrix = cv2.getRotationMatrix2D(center, rotation, 1.0)
                     rotated_template = cv2.warpAffine(resized_template, rotation_matrix, (new_w, new_h))
-                    
+
                     # Perform template matching
                     for method in config["methods"]:
                         result = cv2.matchTemplate(image, rotated_template, method)
                         _, max_val, _, max_loc = cv2.minMaxLoc(result)
-                        
+
                         if max_val > best_match:
                             best_match = max_val
                             best_location = max_loc
                             best_scale = scale
                             best_rotation = rotation
-            
+
+                    # OPTIMIZATION 2: Early Termination
+                    # If we found a very high confidence match (>95%), stop searching
+                    if best_match > 0.95:
+                        logger.info(f"Early termination: High confidence match found ({best_match:.3f})")
+                        break
+
+                if best_match > 0.95:
+                    break
+
+            # OPTIMIZATION 3: Refinement around best match
+            # Only do fine search around the best coarse match if confidence is moderate
+            if 0.3 < best_match < 0.95:
+                # Define narrow search range around best match
+                scale_delta = (scale_range[1] - scale_range[0]) / (2 * coarse_scale_steps)
+                rotation_delta = (rotation_range[1] - rotation_range[0]) / (2 * coarse_rotation_steps)
+
+                fine_scales = np.linspace(
+                    max(scale_range[0], best_scale - scale_delta),
+                    min(scale_range[1], best_scale + scale_delta),
+                    5
+                )
+                fine_rotations = np.linspace(
+                    max(rotation_range[0], best_rotation - rotation_delta),
+                    min(rotation_range[1], best_rotation + rotation_delta),
+                    11
+                )
+
+                for scale in fine_scales:
+                    h, w = template_img.shape
+                    new_h, new_w = int(h * scale), int(w * scale)
+                    if new_h < 10 or new_w < 10 or new_h > image.shape[0] or new_w > image.shape[1]:
+                        continue
+
+                    resized_template = cv2.resize(template_img, (new_w, new_h))
+
+                    for rotation in fine_rotations:
+                        center = (new_w // 2, new_h // 2)
+                        rotation_matrix = cv2.getRotationMatrix2D(center, rotation, 1.0)
+                        rotated_template = cv2.warpAffine(resized_template, rotation_matrix, (new_w, new_h))
+
+                        for method in config["methods"]:
+                            result = cv2.matchTemplate(image, rotated_template, method)
+                            _, max_val, _, max_loc = cv2.minMaxLoc(result)
+
+                            if max_val > best_match:
+                                best_match = max_val
+                                best_location = max_loc
+                                best_scale = scale
+                                best_rotation = rotation
+
             if best_match < config["min_threshold"]:
+                logger.info(f"Template matching failed: best match {best_match:.3f} < threshold {config['min_threshold']}")
                 return None
-            
-            # Sub-pixel refinement for better accuracy
-            refined_rotation, refined_scale = self._sub_pixel_refinement(
-                image, template_img, best_rotation, best_scale, best_location
-            )
-            
+
+            # OPTIMIZATION 4: Conditional sub-pixel refinement
+            # Only do expensive sub-pixel refinement if match is good but not perfect
+            if 0.5 < best_match < 0.98:
+                refined_rotation, refined_scale = self._sub_pixel_refinement(
+                    image, template_img, best_rotation, best_scale, best_location
+                )
+            else:
+                refined_rotation = best_rotation
+                refined_scale = best_scale
+
             # Calculate position offset (center of template relative to image center)
             img_center = (image.shape[1] / 2, image.shape[0] / 2)
             template_center_x = best_location[0] + (template_img.shape[1] * refined_scale) / 2
             template_center_y = best_location[1] + (template_img.shape[0] * refined_scale) / 2
-            
+
             position_offset = (template_center_x - img_center[0], template_center_y - img_center[1])
 
             return AlignmentResult(
                 success=best_match >= 0.2,
                 percent_match=best_match * 100,
                 confidence=best_match,
-                method_used="template_matching_enhanced",
+                method_used="template_matching_optimized",
                 position_offset=position_offset,
                 rotation_offset=refined_rotation,
                 scale_factor=refined_scale,
@@ -715,7 +990,7 @@ class AdvancedAlignmentDetector:
                 processing_time=0,
                 timestamp=str(np.datetime64('now'))
             )
-            
+
         except Exception as e:
             logger.error(f"Template matching failed: {e}")
             return None
@@ -1096,17 +1371,17 @@ class AdvancedAlignmentDetector:
             if not os.path.exists(filepath):
                 logger.warning(f"Template file {filepath} not found")
                 return False
-            
+
             with open(filepath, 'r') as f:
                 templates_data = json.load(f)
-            
+
             for template_id, template_dict in templates_data.items():
                 # Convert list back to numpy array
                 image = np.array(template_dict['image'], dtype=np.uint8)
-                
+
                 # Re-extract features
                 features = self._extract_all_features(image)
-                
+
                 template = MasterTemplate(
                     template_id=template_dict['template_id'],
                     image=image,
@@ -1114,15 +1389,62 @@ class AdvancedAlignmentDetector:
                     metadata=template_dict['metadata'],
                     created_at=template_dict['created_at']
                 )
-                
+
                 self.master_templates[template_id] = template
-            
+
             logger.info(f"Loaded {len(templates_data)} templates from {filepath}")
             return True
-            
+
         except Exception as e:
             logger.error(f"Failed to load templates: {e}")
             return False
+
+    def get_performance_metrics(self) -> Dict[str, Any]:
+        """
+        Get performance metrics for all alignment methods
+        Returns statistics about method usage, success rates, and timing
+        """
+        metrics = {
+            'total_detections': self.performance_metrics['total_detections'],
+            'methods': {}
+        }
+
+        for method_name, times in self.performance_metrics['method_times'].items():
+            if times:
+                successes = self.performance_metrics['method_successes'][method_name]
+                metrics['methods'][method_name] = {
+                    'count': len(times),
+                    'successes': successes,
+                    'avg_time_ms': np.mean(times) * 1000,
+                    'min_time_ms': np.min(times) * 1000,
+                    'max_time_ms': np.max(times) * 1000,
+                    'std_time_ms': np.std(times) * 1000 if len(times) > 1 else 0
+                }
+
+        return metrics
+
+    def print_performance_report(self):
+        """Print a formatted performance report"""
+        metrics = self.get_performance_metrics()
+
+        print("\n" + "="*80)
+        print("ALIGNMENT ALGORITHM PERFORMANCE REPORT")
+        print("="*80)
+        print(f"\nTotal Detections: {metrics['total_detections']}")
+
+        if metrics['methods']:
+            print("\nMethod Performance:")
+            print(f"{'Method':<30} {'Count':>8} {'Avg Time':>12} {'Min/Max':>20}")
+            print("-"*80)
+
+            for method_name, data in metrics['methods'].items():
+                print(f"{method_name:<30} {data['count']:>8} "
+                      f"{data['avg_time_ms']:>10.1f}ms "
+                      f"{data['min_time_ms']:>8.1f}/{data['max_time_ms']:<8.1f}ms")
+        else:
+            print("\nNo performance data available yet.")
+
+        print("="*80)
 
 # Global alignment detector instance
 alignment_detector = AdvancedAlignmentDetector()
