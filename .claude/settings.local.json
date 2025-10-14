@@ -26,7 +26,9 @@
       "Bash(./test_realistic.sh:*)",
       "Bash(git checkout:*)",
       "Bash(npm run dev)",
-      "Bash(npm install:*)"
+      "Bash(npm install:*)",
+      "Read(//var/folders/bt/xgf48t4j0x5ftwc5z5zqqzch0000gn/T/TemporaryItems/NSIRD_screencaptureui_9gpVkA/**)",
+      "Read(//var/folders/bt/xgf48t4j0x5ftwc5z5zqqzch0000gn/T/TemporaryItems/NSIRD_screencaptureui_eTctUs/**)"
     ],
     "deny": [],
     "ask": []

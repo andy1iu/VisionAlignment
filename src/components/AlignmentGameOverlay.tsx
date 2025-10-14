@@ -7,9 +7,9 @@ import {
   ArrowDown,
   RotateCcw,
   RotateCw,
-  Trophy,
-  Star,
-  Zap
+  CheckCircle2,
+  Target,
+  Award
 } from 'lucide-react'
 import './AlignmentGameOverlay.css'
 
@@ -26,10 +26,10 @@ interface AlignmentGameOverlayProps {
   isActive: boolean
 }
 
-interface Achievement {
+interface Milestone {
   id: string
   title: string
-  icon: typeof Trophy
+  icon: typeof CheckCircle2
   threshold: number
   unlocked: boolean
 }
@@ -39,48 +39,36 @@ const AlignmentGameOverlay: React.FC<AlignmentGameOverlayProps> = ({
   percentMatch,
   isActive
 }) => {
-  const [score, setScore] = useState(0)
-  const [combo, setCombo] = useState(1)
+  const [qualityScore, setQualityScore] = useState(0)
   const [lastMatch, setLastMatch] = useState(0)
-  const [showParticles, setShowParticles] = useState(false)
-  const [achievements, setAchievements] = useState<Achievement[]>([
-    { id: 'good', title: 'Good Alignment', icon: Star, threshold: 70, unlocked: false },
-    { id: 'great', title: 'Great Alignment', icon: Trophy, threshold: 90, unlocked: false },
-    { id: 'perfect', title: 'Perfect Alignment', icon: Zap, threshold: 99, unlocked: false }
+  const [milestones, setMilestones] = useState<Milestone[]>([
+    { id: 'acceptable', title: 'Acceptable Range', icon: CheckCircle2, threshold: 70, unlocked: false },
+    { id: 'optimal', title: 'Optimal Alignment', icon: Target, threshold: 90, unlocked: false },
+    { id: 'precision', title: 'Precision Achieved', icon: Award, threshold: 99, unlocked: false }
   ])
-  const [newAchievement, setNewAchievement] = useState<Achievement | null>(null)
+  const [newMilestone, setNewMilestone] = useState<Milestone | null>(null)
 
-  // Calculate points when alignment improves
+  // Calculate quality score when alignment improves
   useEffect(() => {
     if (percentMatch > lastMatch && percentMatch > 0) {
       const improvement = percentMatch - lastMatch
-      const points = Math.round(improvement * 10 * combo)
-      setScore(prev => prev + points)
-
-      // Increase combo if significant improvement
-      if (improvement > 2) {
-        setCombo(prev => Math.min(prev + 1, 5))
-        setShowParticles(true)
-        setTimeout(() => setShowParticles(false), 1000)
-      }
-    } else if (percentMatch < lastMatch && percentMatch > 0) {
-      // Reset combo on decline
-      setCombo(1)
+      const points = Math.round(improvement * 10)
+      setQualityScore(prev => prev + points)
     }
 
     setLastMatch(percentMatch)
   }, [percentMatch])
 
-  // Check for achievements
+  // Check for milestones
   useEffect(() => {
-    setAchievements(prev => {
-      const updated = prev.map(achievement => {
-        if (!achievement.unlocked && percentMatch >= achievement.threshold) {
-          setNewAchievement(achievement)
-          setTimeout(() => setNewAchievement(null), 3000)
-          return { ...achievement, unlocked: true }
+    setMilestones(prev => {
+      const updated = prev.map(milestone => {
+        if (!milestone.unlocked && percentMatch >= milestone.threshold) {
+          setNewMilestone(milestone)
+          setTimeout(() => setNewMilestone(null), 3000)
+          return { ...milestone, unlocked: true }
         }
-        return achievement
+        return milestone
       })
       return updated
     })
@@ -107,279 +95,192 @@ const AlignmentGameOverlay: React.FC<AlignmentGameOverlayProps> = ({
 
   return (
     <div className="alignment-game-overlay">
-      {/* Score Display */}
-      <motion.div
-        className="score-display"
-        initial={{ y: -50, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 100 }}
-      >
-        <div className="score-value">
-          <Trophy size={20} />
-          <span>{score.toFixed(0)} pts</span>
-        </div>
-        {combo > 1 && (
-          <motion.div
-            className="combo-indicator"
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', stiffness: 200 }}
-          >
-            <Zap size={16} />
-            <span>{combo}x</span>
-          </motion.div>
-        )}
-      </motion.div>
-
       {/* Progress Ring */}
       <div className="progress-ring-container">
-        <svg className="progress-ring" width="120" height="120">
-          <circle
-            cx="60"
-            cy="60"
-            r="54"
-            fill="none"
-            stroke="rgba(255, 255, 255, 0.2)"
-            strokeWidth="4"
-          />
-          <motion.circle
-            cx="60"
-            cy="60"
-            r="54"
-            fill="none"
-            stroke={getStatusColor()}
-            strokeWidth="4"
-            strokeLinecap="round"
-            strokeDasharray={`${2 * Math.PI * 54}`}
-            initial={{ strokeDashoffset: 2 * Math.PI * 54 }}
-            animate={{
-              strokeDashoffset: 2 * Math.PI * 54 * (1 - percentMatch / 100)
-            }}
-            transition={{ duration: 0.5, ease: 'easeInOut' }}
-          />
+        <svg className="progress-ring" width="100" height="100" viewBox="0 0 100 100">
+          <g transform="rotate(-90 50 50)">
+            <circle
+              cx="50"
+              cy="50"
+              r="44"
+              fill="none"
+              stroke="rgba(0, 0, 0, 0.1)"
+              strokeWidth="3"
+            />
+            <motion.circle
+              cx="50"
+              cy="50"
+              r="44"
+              fill="none"
+              stroke={getStatusColor()}
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeDasharray={`${2 * Math.PI * 44}`}
+              initial={{ strokeDashoffset: 2 * Math.PI * 44 }}
+              animate={{
+                strokeDashoffset: 2 * Math.PI * 44 * (1 - percentMatch / 100)
+              }}
+              transition={{ duration: 0.5, ease: 'easeInOut' }}
+            />
+          </g>
           <text
-            x="60"
-            y="65"
+            x="50"
+            y="55"
             textAnchor="middle"
-            fill="white"
-            fontSize="24"
+            fill="#202124"
+            fontSize="20"
             fontWeight="bold"
           >
             {Math.round(percentMatch)}%
           </text>
         </svg>
+        <div className="quality-score-label">Quality Score: {qualityScore.toFixed(0)}</div>
       </div>
 
-      {/* Directional Arrows */}
-      <div className="directional-arrows">
-        {/* Horizontal Movement */}
-        {shouldShowArrow(instructions.moveRight) && (
-          <motion.div
-            className={`arrow-indicator horizontal ${getArrowSize(instructions.moveRight)}`}
-            style={{
-              left: instructions.moveRight > 0 ? 'auto' : '10%',
-              right: instructions.moveRight > 0 ? '10%' : 'auto',
-              top: '50%',
-              transform: 'translateY(-50%)'
-            }}
-            initial={{ opacity: 0, x: instructions.moveRight > 0 ? -20 : 20 }}
-            animate={{
-              opacity: [0.6, 1, 0.6],
-              x: instructions.moveRight > 0 ? [0, 20, 0] : [0, -20, 0]
-            }}
-            transition={{
-              repeat: Infinity,
-              duration: 1.5,
-              ease: 'easeInOut'
-            }}
-          >
-            {instructions.moveRight > 0 ? (
-              <ArrowRight size={getArrowSize(instructions.moveRight) === 'large' ? 64 : 48} />
-            ) : (
-              <ArrowLeft size={getArrowSize(instructions.moveRight) === 'large' ? 64 : 48} />
-            )}
-            <span className="arrow-label">
-              {Math.abs(instructions.moveRight).toFixed(1)} mm
-            </span>
-          </motion.div>
-        )}
-
-        {/* Vertical Movement */}
-        {shouldShowArrow(instructions.moveUp) && (
-          <motion.div
-            className={`arrow-indicator vertical ${getArrowSize(instructions.moveUp)}`}
-            style={{
-              top: instructions.moveUp > 0 ? '10%' : 'auto',
-              bottom: instructions.moveUp > 0 ? 'auto' : '10%',
-              left: '50%',
-              transform: 'translateX(-50%)'
-            }}
-            initial={{ opacity: 0, y: instructions.moveUp > 0 ? 20 : -20 }}
-            animate={{
-              opacity: [0.6, 1, 0.6],
-              y: instructions.moveUp > 0 ? [0, -20, 0] : [0, 20, 0]
-            }}
-            transition={{
-              repeat: Infinity,
-              duration: 1.5,
-              ease: 'easeInOut'
-            }}
-          >
-            {instructions.moveUp > 0 ? (
-              <ArrowUp size={getArrowSize(instructions.moveUp) === 'large' ? 64 : 48} />
-            ) : (
-              <ArrowDown size={getArrowSize(instructions.moveUp) === 'large' ? 64 : 48} />
-            )}
-            <span className="arrow-label">
-              {Math.abs(instructions.moveUp).toFixed(1)} mm
-            </span>
-          </motion.div>
-        )}
-
-        {/* Rotation Indicator */}
-        {shouldShowArrow(instructions.rotateCCW) && (
-          <motion.div
-            className={`arrow-indicator rotation ${getArrowSize(instructions.rotateCCW)}`}
-            style={{
-              top: '10%',
-              left: '10%'
-            }}
-            animate={{
-              opacity: [0.6, 1, 0.6],
-              rotate: [0, instructions.rotateCCW > 0 ? -15 : 15, 0]
-            }}
-            transition={{
-              repeat: Infinity,
-              duration: 2,
-              ease: 'easeInOut'
-            }}
-          >
-            {instructions.rotateCCW > 0 ? (
-              <RotateCcw size={getArrowSize(instructions.rotateCCW) === 'large' ? 56 : 40} />
-            ) : (
-              <RotateCw size={getArrowSize(instructions.rotateCCW) === 'large' ? 56 : 40} />
-            )}
-            <span className="arrow-label">
-              {Math.abs(instructions.rotateCCW).toFixed(1)}°
-            </span>
-          </motion.div>
-        )}
-
-        {/* Depth/Closer Indicator */}
-        {shouldShowArrow(instructions.moveCloser) && (
-          <motion.div
-            className={`arrow-indicator depth ${getArrowSize(instructions.moveCloser)}`}
-            style={{
-              bottom: '10%',
-              right: '10%'
-            }}
-            animate={{
-              opacity: [0.6, 1, 0.6],
-              scale: instructions.moveCloser > 0 ? [1, 1.2, 1] : [1, 0.8, 1]
-            }}
-            transition={{
-              repeat: Infinity,
-              duration: 1.5,
-              ease: 'easeInOut'
-            }}
-          >
-            <div className="depth-rings">
-              <div className="ring" />
-              <div className="ring" />
-              <div className="ring" />
+      {/* Consolidated Instructions Panel */}
+      <motion.div
+        className="instructions-panel"
+        initial={{ x: 20, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={{ duration: 0.4 }}
+      >
+        <div className="instructions-header">
+          <Target size={16} />
+          <span>Alignment Adjustments</span>
+        </div>
+        <div className="instructions-list">
+          {/* Horizontal Movement */}
+          {shouldShowArrow(instructions.moveRight) && (
+            <div className="instruction-row">
+              <div className="instruction-icon horizontal">
+                {instructions.moveRight > 0 ? (
+                  <ArrowRight size={20} />
+                ) : (
+                  <ArrowLeft size={20} />
+                )}
+              </div>
+              <div className="instruction-details">
+                <div className="instruction-name">
+                  {instructions.moveRight > 0 ? 'Move Right' : 'Move Left'}
+                </div>
+                <div className="instruction-value">
+                  {Math.abs(instructions.moveRight).toFixed(2)} mm
+                </div>
+              </div>
             </div>
-            <span className="arrow-label">
-              {instructions.moveCloser > 0 ? 'Closer' : 'Farther'} {Math.abs(instructions.moveCloser).toFixed(1)} mm
-            </span>
-          </motion.div>
-        )}
-      </div>
+          )}
 
-      {/* Achievement Notification */}
+          {/* Vertical Movement */}
+          {shouldShowArrow(instructions.moveUp) && (
+            <div className="instruction-row">
+              <div className="instruction-icon horizontal">
+                {instructions.moveUp > 0 ? (
+                  <ArrowUp size={20} />
+                ) : (
+                  <ArrowDown size={20} />
+                )}
+              </div>
+              <div className="instruction-details">
+                <div className="instruction-name">
+                  {instructions.moveUp > 0 ? 'Move Up' : 'Move Down'}
+                </div>
+                <div className="instruction-value">
+                  {Math.abs(instructions.moveUp).toFixed(2)} mm
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Rotation */}
+          {shouldShowArrow(instructions.rotateCCW) && (
+            <div className="instruction-row">
+              <div className="instruction-icon rotation">
+                {instructions.rotateCCW > 0 ? (
+                  <RotateCcw size={20} />
+                ) : (
+                  <RotateCw size={20} />
+                )}
+              </div>
+              <div className="instruction-details">
+                <div className="instruction-name">
+                  {instructions.rotateCCW > 0 ? 'Rotate CCW' : 'Rotate CW'}
+                </div>
+                <div className="instruction-value">
+                  {Math.abs(instructions.rotateCCW).toFixed(2)}°
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Depth/Closer */}
+          {shouldShowArrow(instructions.moveCloser) && (
+            <div className="instruction-row">
+              <div className="instruction-icon depth">
+                <div className="depth-rings-small">
+                  <div className="ring" />
+                  <div className="ring" />
+                </div>
+              </div>
+              <div className="instruction-details">
+                <div className="instruction-name">
+                  {instructions.moveCloser > 0 ? 'Move Closer' : 'Move Farther'}
+                </div>
+                <div className="instruction-value">
+                  {Math.abs(instructions.moveCloser).toFixed(2)} mm
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </motion.div>
+
+      {/* Milestone Notification */}
       <AnimatePresence>
-        {newAchievement && (
+        {newMilestone && (
           <motion.div
-            className="achievement-popup"
-            initial={{ y: -100, opacity: 0, scale: 0.5 }}
-            animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: -100, opacity: 0, scale: 0.5 }}
-            transition={{ type: 'spring', stiffness: 200, damping: 15 }}
+            className="milestone-popup"
+            initial={{ y: -50, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: -50, opacity: 0 }}
+            transition={{ duration: 0.4 }}
           >
-            <div className="achievement-content">
-              <newAchievement.icon size={32} />
-              <div className="achievement-text">
-                <div className="achievement-title">Achievement Unlocked!</div>
-                <div className="achievement-name">{newAchievement.title}</div>
+            <div className="milestone-content">
+              <newMilestone.icon size={24} />
+              <div className="milestone-text">
+                <div className="milestone-title">Milestone Reached</div>
+                <div className="milestone-name">{newMilestone.title}</div>
               </div>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Particle Effects */}
-      {showParticles && (
-        <div className="particle-container">
-          {[...Array(20)].map((_, i) => (
-            <motion.div
-              key={i}
-              className="particle"
-              initial={{
-                x: '50%',
-                y: '50%',
-                opacity: 1,
-                scale: 1
-              }}
-              animate={{
-                x: `${50 + (Math.random() - 0.5) * 100}%`,
-                y: `${50 + (Math.random() - 0.5) * 100}%`,
-                opacity: 0,
-                scale: 0
-              }}
-              transition={{
-                duration: 1,
-                ease: 'easeOut',
-                delay: i * 0.02
-              }}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Achievement Badges Display */}
-      <div className="achievements-bar">
-        {achievements.map(achievement => (
+      {/* Milestone Badges Display */}
+      <div className="milestones-bar">
+        {milestones.map(milestone => (
           <motion.div
-            key={achievement.id}
-            className={`achievement-badge ${achievement.unlocked ? 'unlocked' : 'locked'}`}
-            whileHover={{ scale: 1.1 }}
-            title={`${achievement.title} (${achievement.threshold}%)`}
+            key={milestone.id}
+            className={`milestone-badge ${milestone.unlocked ? 'unlocked' : 'locked'}`}
+            whileHover={{ scale: 1.05 }}
+            title={`${milestone.title} (${milestone.threshold}%)`}
           >
-            <achievement.icon size={20} />
+            <milestone.icon size={18} />
           </motion.div>
         ))}
       </div>
 
-      {/* Perfect Alignment Celebration */}
+      {/* Precision Status */}
       {percentMatch >= 99 && (
         <motion.div
-          className="perfect-celebration"
+          className="precision-status"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 0.5 }}
+          transition={{ duration: 0.4 }}
         >
-          <motion.div
-            className="celebration-text"
-            animate={{
-              scale: [1, 1.2, 1],
-              rotate: [0, 5, -5, 0]
-            }}
-            transition={{
-              repeat: Infinity,
-              duration: 2
-            }}
-          >
-            PERFECT ALIGNMENT!
-          </motion.div>
+          <div className="precision-text">
+            <CheckCircle2 size={20} />
+            <span>Precision Alignment Achieved</span>
+          </div>
         </motion.div>
       )}
     </div>
