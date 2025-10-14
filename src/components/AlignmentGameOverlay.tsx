@@ -234,6 +234,92 @@ const AlignmentGameOverlay: React.FC<AlignmentGameOverlayProps> = ({
         </div>
       </motion.div>
 
+      {/* Visual Direction Indicators on Feed - Modern Cross Layout */}
+      {/* NOTE: Arrows show OFFSET direction (opposite of correction needed) */}
+      <div className="visual-indicators-modern">
+        {/* Left Arrow - shows when object needs to move RIGHT (object appears left of target) */}
+        {shouldShowArrow(instructions.moveRight) && instructions.moveRight > 0 && (
+          <motion.div
+            className="modern-arrow-container left"
+            animate={{ x: [0, -8, 0], opacity: [0.7, 1, 0.7] }}
+            transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
+          >
+            <div className="modern-arrow">
+              <div className="arrow-glow"></div>
+              <ArrowLeft size={32} strokeWidth={2.5} />
+            </div>
+            <div className="arrow-value">{Math.abs(instructions.moveRight).toFixed(1)} mm</div>
+          </motion.div>
+        )}
+
+        {/* Right Arrow - shows when object needs to move LEFT (object appears right of target) */}
+        {shouldShowArrow(instructions.moveRight) && instructions.moveRight < 0 && (
+          <motion.div
+            className="modern-arrow-container right"
+            animate={{ x: [0, 8, 0], opacity: [0.7, 1, 0.7] }}
+            transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
+          >
+            <div className="modern-arrow">
+              <div className="arrow-glow"></div>
+              <ArrowRight size={32} strokeWidth={2.5} />
+            </div>
+            <div className="arrow-value">{Math.abs(instructions.moveRight).toFixed(1)} mm</div>
+          </motion.div>
+        )}
+
+        {/* Down Arrow - shows when object needs to move UP (object appears below target) */}
+        {shouldShowArrow(instructions.moveUp) && instructions.moveUp > 0 && (
+          <motion.div
+            className="modern-arrow-container down"
+            animate={{ y: [0, 8, 0], opacity: [0.7, 1, 0.7] }}
+            transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
+          >
+            <div className="modern-arrow">
+              <div className="arrow-glow"></div>
+              <ArrowDown size={32} strokeWidth={2.5} />
+            </div>
+            <div className="arrow-value">{Math.abs(instructions.moveUp).toFixed(1)} mm</div>
+          </motion.div>
+        )}
+
+        {/* Up Arrow - shows when object needs to move DOWN (object appears above target) */}
+        {shouldShowArrow(instructions.moveUp) && instructions.moveUp < 0 && (
+          <motion.div
+            className="modern-arrow-container up"
+            animate={{ y: [0, -8, 0], opacity: [0.7, 1, 0.7] }}
+            transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
+          >
+            <div className="modern-arrow">
+              <div className="arrow-glow"></div>
+              <ArrowUp size={32} strokeWidth={2.5} />
+            </div>
+            <div className="arrow-value">{Math.abs(instructions.moveUp).toFixed(1)} mm</div>
+          </motion.div>
+        )}
+
+        {/* Rotation Indicator - shows current offset direction */}
+        {shouldShowArrow(instructions.rotateCCW) && (
+          <motion.div
+            className="modern-arrow-container rotate"
+            animate={{
+              rotate: instructions.rotateCCW > 0 ? [0, 10, 0] : [0, -10, 0],
+              opacity: [0.7, 1, 0.7]
+            }}
+            transition={{ repeat: Infinity, duration: 2.5, ease: 'easeInOut' }}
+          >
+            <div className="modern-arrow">
+              <div className="arrow-glow rotation-glow"></div>
+              {instructions.rotateCCW > 0 ? (
+                <RotateCcw size={28} strokeWidth={2.5} />
+              ) : (
+                <RotateCw size={28} strokeWidth={2.5} />
+              )}
+            </div>
+            <div className="arrow-value">{Math.abs(instructions.rotateCCW).toFixed(1)}°</div>
+          </motion.div>
+        )}
+      </div>
+
       {/* Milestone Notification */}
       <AnimatePresence>
         {newMilestone && (

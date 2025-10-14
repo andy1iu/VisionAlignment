@@ -25,23 +25,24 @@ const DemoView: React.FC = () => {
   const [phase, setPhase] = useState(0)
 
   // Simulation phases - demonstrates gradual alignment improvement
+  // Starting position: object is offset left, below target, rotated CW, and too far
   const simulationPhases = [
-    // Phase 0: Starting misaligned
-    { match: 45, instructions: { moveRight: 8.5, moveUp: -4.2, rotateCCW: 12.3, moveCloser: 6.1 } },
-    // Phase 1: Some improvement
-    { match: 55, instructions: { moveRight: 5.2, moveUp: -2.8, rotateCCW: 8.7, moveCloser: 3.9 } },
-    // Phase 2: Getting better
-    { match: 65, instructions: { moveRight: 3.1, moveUp: -1.5, rotateCCW: 5.2, moveCloser: 2.1 } },
-    // Phase 3: Good alignment
-    { match: 75, instructions: { moveRight: 1.8, moveUp: -0.9, rotateCCW: 2.8, moveCloser: 1.2 } },
-    // Phase 4: Great alignment
-    { match: 85, instructions: { moveRight: 0.9, moveUp: -0.4, rotateCCW: 1.1, moveCloser: 0.5 } },
-    // Phase 5: Excellent alignment
-    { match: 92, instructions: { moveRight: 0.4, moveUp: -0.2, rotateCCW: 0.5, moveCloser: 0.2 } },
-    // Phase 6: Near perfect
-    { match: 97, instructions: { moveRight: 0.1, moveUp: -0.05, rotateCCW: 0.1, moveCloser: 0.05 } },
-    // Phase 7: Perfect!
-    { match: 99.5, instructions: { moveRight: 0.02, moveUp: 0.01, rotateCCW: 0.02, moveCloser: 0.01 } }
+    // Phase 0: Significantly misaligned - needs to move right, up, rotate CCW, move closer
+    { match: 45, instructions: { moveRight: 8.5, moveUp: 4.2, rotateCCW: 12.3, moveCloser: 6.1 } },
+    // Phase 1: Correcting - still offset but improving
+    { match: 55, instructions: { moveRight: 6.2, moveUp: 3.1, rotateCCW: 9.1, moveCloser: 4.5 } },
+    // Phase 2: Getting closer - major offsets reducing
+    { match: 65, instructions: { moveRight: 4.3, moveUp: 2.2, rotateCCW: 6.4, moveCloser: 3.2 } },
+    // Phase 3: Good progress - within acceptable range
+    { match: 75, instructions: { moveRight: 2.8, moveUp: 1.4, rotateCCW: 3.8, moveCloser: 1.9 } },
+    // Phase 4: Very good - fine tuning now
+    { match: 85, instructions: { moveRight: 1.5, moveUp: 0.7, rotateCCW: 1.8, moveCloser: 0.9 } },
+    // Phase 5: Excellent - almost there
+    { match: 92, instructions: { moveRight: 0.6, moveUp: 0.3, rotateCCW: 0.7, moveCloser: 0.4 } },
+    // Phase 6: Near perfect - micro adjustments
+    { match: 97, instructions: { moveRight: 0.2, moveUp: 0.1, rotateCCW: 0.2, moveCloser: 0.1 } },
+    // Phase 7: Perfect alignment!
+    { match: 99.5, instructions: { moveRight: 0.03, moveUp: 0.02, rotateCCW: 0.03, moveCloser: 0.02 } }
   ]
 
   // Run simulation automatically

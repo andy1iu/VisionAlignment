@@ -131,6 +131,121 @@
   color: #1a73e8;
 }
 
+/* Modern Visual Direction Indicators - Cross Layout */
+.visual-indicators-modern {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.modern-arrow-container {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 5;
+}
+
+.modern-arrow {
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 50%;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.15),
+    0 2px 8px rgba(0, 0, 0, 0.1),
+    inset 0 1px 2px rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(26, 115, 232, 0.2);
+  color: #1a73e8;
+  backdrop-filter: blur(8px);
+  position: relative;
+}
+
+.modern-arrow-container.right {
+  right: 35%;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.modern-arrow-container.left {
+  left: 35%;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.modern-arrow-container.up {
+  top: 15%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.modern-arrow-container.down {
+  bottom: 30%;
+  left: 48%;
+  transform: translateX(-50%);
+}
+
+.modern-arrow-container.rotate {
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.modern-arrow-container.rotate .modern-arrow {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(234, 134, 0, 0.2);
+  color: #ea8600;
+}
+
+.arrow-value {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(8px);
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1a73e8;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  border: 1px solid rgba(26, 115, 232, 0.2);
+}
+
+.modern-arrow-container.rotate .arrow-value {
+  color: #ea8600;
+  border-color: rgba(234, 134, 0, 0.2);
+}
+
+.arrow-glow {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(26, 115, 232, 0.3) 0%, transparent 70%);
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+.rotation-glow {
+  background: radial-gradient(circle, rgba(234, 134, 0, 0.3) 0%, transparent 70%);
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scale(1.3);
+    opacity: 0.8;
+  }
+}
+
 /* Depth Rings Small */
 .depth-rings-small {
   position: relative;
