@@ -492,7 +492,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
               <div className="instruction-info">
                 <div className="instruction-name">Move Right</div>
                 <div className="instruction-val">
-                  {instructions.moveRight === 0 ? 'N/A' : `${instructions.moveRight} mm`}
+                  {percentMatch === 0 ? 'N/A' : `${instructions.moveRight.toFixed(3)} mm`}
                 </div>
               </div>
             </div>
@@ -504,7 +504,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
               <div className="instruction-info">
                 <div className="instruction-name">Move Up</div>
                 <div className="instruction-val">
-                  {instructions.moveUp === 0 ? 'N/A' : `${instructions.moveUp} mm`}
+                  {percentMatch === 0 ? 'N/A' : `${instructions.moveUp.toFixed(3)} mm`}
                 </div>
               </div>
             </div>
@@ -516,7 +516,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
               <div className="instruction-info">
                 <div className="instruction-name">Rotate CCW</div>
                 <div className="instruction-val">
-                  {instructions.rotateCCW === 0 ? 'N/A' : `${instructions.rotateCCW}°`}
+                  {percentMatch === 0 ? 'N/A' : `${instructions.rotateCCW.toFixed(3)}°`}
                 </div>
               </div>
             </div>
@@ -528,7 +528,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
               <div className="instruction-info">
                 <div className="instruction-name">Move Closer</div>
                 <div className="instruction-val">
-                  {instructions.moveCloser === 0 ? 'N/A' : `${instructions.moveCloser} mm`}
+                  {percentMatch === 0 ? 'N/A' : `${instructions.moveCloser.toFixed(3)} mm`}
                 </div>
               </div>
             </div>

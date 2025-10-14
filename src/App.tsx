@@ -72,14 +72,19 @@ function App() {
       
       // Set up alignment result callback
       alignmentService.onAlignmentResult = (result: AlignmentResult) => {
-        const uiData = alignmentService.convertToUIFormat(result)
-        setAlignmentData(uiData)
-        
-        // Log alignment updates
+        // Only update alignment data if detection was successful
+        // This ensures previous instructions persist when detection fails
         if (result.success) {
-          auditService.logAlignmentAction(currentUser, 'Alignment Update', 
-            `Real-time alignment: ${result.percent_match.toFixed(1)}% (${alignmentService.getAlignmentStatus(result.percent_match)})`, 
+          const uiData = alignmentService.convertToUIFormat(result)
+          setAlignmentData(uiData)
+
+          // Log alignment updates
+          auditService.logAlignmentAction(currentUser, 'Alignment Update',
+            `Real-time alignment: ${result.percent_match.toFixed(1)}% (${alignmentService.getAlignmentStatus(result.percent_match)})`,
             result.percent_match >= 70 ? 'success' : 'warning')
+        } else {
+          // Log failure but don't update UI - keep previous instructions visible
+          console.warn('Alignment detection failed, keeping previous instructions visible')
         }
       }
     }

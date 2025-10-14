@@ -18,12 +18,13 @@ interface Instructions {
 
 interface GuidancePanelProps {
   instructions: Instructions
+  hasAlignmentData?: boolean
 }
 
-const GuidancePanel: React.FC<GuidancePanelProps> = ({ instructions }) => {
-  // Check if all instructions are zero
-  const allZero = instructions.moveRight === 0 && instructions.moveUp === 0 && 
-                  instructions.rotateCCW === 0 && instructions.moveCloser === 0
+const GuidancePanel: React.FC<GuidancePanelProps> = ({ instructions, hasAlignmentData = true }) => {
+  // Only show N/A if we don't have alignment data yet
+  // Once we have data, show actual values (including 0)
+  const showNA = !hasAlignmentData
   
   const instructionItems = [
     {
@@ -84,10 +85,10 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({ instructions }) => {
               <div className="instruction-label">{item.label}</div>
               <div className="instruction-value">
                 <span className="value-number">
-                  {allZero ? 'N/A' : item.value}
+                  {showNA ? 'N/A' : item.value.toFixed(3)}
                 </span>
                 <span className="value-unit">
-                  {allZero ? '' : item.unit}
+                  {showNA ? '' : item.unit}
                 </span>
               </div>
             </div>
@@ -158,7 +159,7 @@ const GuidancePanel: React.FC<GuidancePanelProps> = ({ instructions }) => {
           </svg>
           
           <div className="dial-value">
-            {instructions.rotateCCW.toFixed(1)}°
+            {showNA ? 'N/A' : `${instructions.rotateCCW.toFixed(3)}°`}
           </div>
         </div>
       </div>

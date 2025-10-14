@@ -10,7 +10,21 @@
       "Bash(npm run build:*)",
       "Bash(npx react-devtools:*)",
       "Bash(sed:*)",
-      "Read(///**)"
+      "Read(///**)",
+      "Bash(for img in img_up.png img_down.png img_left.png img_right.png img_ccwRotate.png)",
+      "Bash(do echo \"=== Testing $img ===\" python3 test_alignment_with_images.py --template img_master.png --image \"$img\" --method hybrid)",
+      "Bash(grep:*)",
+      "Bash(chmod:*)",
+      "Bash(./test_all_alignments.sh:*)",
+      "Bash(for img in img_left.png img_right.png img_up.png img_ccwRotate.png img_cwRotate.png)",
+      "Bash(do echo \"=== $img ===\" python3 test_alignment_with_images.py --template img_master.png --image \"$img\" --method hybrid)",
+      "Bash(do echo \"=== $img ===\")",
+      "Bash(done)",
+      "Bash(do echo \"Testing: $img\" python3 test_alignment_with_images.py --template img_master.png --image \"$img\" --method hybrid)",
+      "Bash(./test_comprehensive.sh:*)",
+      "Bash(./test_synthetic.sh:*)",
+      "Bash(./test_realistic.sh:*)",
+      "Bash(git checkout:*)"
     ],
     "deny": [],
     "ask": []

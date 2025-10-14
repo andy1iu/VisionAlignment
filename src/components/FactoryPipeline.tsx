@@ -223,21 +223,28 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
       console.log('=== ALIGNMENT CALLBACK TRIGGERED ===');
       console.log('Raw result:', result);
       console.log('Current template ID:', alignmentService.getCurrentTemplateId());
-      
+
+      // Only update UI if alignment was successful
+      // This ensures previous instructions persist when detection fails
+      if (!result.success) {
+        console.warn('Alignment detection failed, keeping previous data visible');
+        return;
+      }
+
       setNodes(currentNodes => {
         console.log('Current nodes:', currentNodes.map(n => ({ id: n.id, templateId: n.templateId })));
-        
+
         return currentNodes.map(node => {
           // Update the node that matches the current template ID
           if (node.templateId === alignmentService.getCurrentTemplateId()) {
             console.log('MATCH FOUND for node:', node.id, 'with template:', node.templateId);
-            
+
             const alignmentData = alignmentService.convertToUIFormat(result);
             console.log('Converted alignment data:', alignmentData);
-            
+
             const newValue = Math.round(alignmentData.percentMatch);
             const newEfficiency = alignmentData.percentMatch;
-            
+
             const updatedNode: FactoryNode = {
               ...node,
               value: newValue,
@@ -246,7 +253,7 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
               efficiencyHistory: [...node.efficiencyHistory.slice(-14), newEfficiency],
               status: newEfficiency >= 90 ? 'active' : newEfficiency >= 70 ? 'processing' : 'error'
             };
-            
+
             console.log('Updated node:', updatedNode);
             return updatedNode;
           }

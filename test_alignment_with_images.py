@@ -13,9 +13,13 @@ import argparse
 import sys
 import time
 from pathlib import Path
+import logging
 
 import cv2
 from backend.alignment_algorithm import AdvancedAlignmentDetector, AlignmentMethod
+
+# Enable logging
+logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 
 
 METHOD_CHOICES = {m.value: m for m in AlignmentMethod}
