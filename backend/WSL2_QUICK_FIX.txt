@@ -1,0 +1,86 @@
+================================================================================
+                    WSL2 RTSP CONNECTION - QUICK FIX
+================================================================================
+
+PROBLEM IDENTIFIED:
+-------------------
+✓ Your phone (10.0.0.24) is reachable from WSL2
+✗ Port 8554 (RTSP) is BLOCKED by WSL2 networking
+
+This works on macOS because Mac connects directly to WiFi.
+On Windows WSL2, there's a virtual network that blocks the RTSP port.
+
+================================================================================
+                        FASTEST SOLUTION
+================================================================================
+
+Run this ONE command to set up a proxy:
+
+    cd /home/totech711/projects/ford-vision-alignment/backend
+    ./setup_rtsp_proxy.sh
+
+This will:
+1. Install socat (proxy tool)
+2. Test connection to your phone
+3. Start a local proxy at localhost:8554
+4. Forward it to your phone at 10.0.0.24:8554
+
+Then test:
+    python3 test_phone_camera.py
+
+If successful, start your server:
+    python3 start_with_phone_camera.py
+
+Note: The proxy stops when you close the terminal. Just run the script again.
+
+================================================================================
+                    PERMANENT SOLUTION (Windows 11)
+================================================================================
+
+If you have Windows 11 22H2 or later, enable mirrored networking:
+
+1. Open Windows PowerShell (not WSL)
+
+2. Edit the config file:
+   notepad $env:USERPROFILE\.wslconfig
+
+3. Add these lines:
+   [wsl2]
+   networkingMode=mirrored
+   firewall=true
+
+4. Restart WSL2:
+   wsl --shutdown
+
+5. Open WSL2 again and test - it should work permanently!
+
+================================================================================
+                        MORE SOLUTIONS
+================================================================================
+
+For detailed instructions on all solutions, see:
+    WSL2_FIX_INSTRUCTIONS.md
+
+For network diagnostics:
+    python3 diagnose_wsl2_network.py
+
+================================================================================
+                        HELP & SUPPORT
+================================================================================
+
+Still having issues? Check:
+
+1. Is your phone RTSP app actively streaming?
+   - Test in VLC on Windows: rtsp://10.0.0.24:8554/live.sdp
+
+2. Is the RTSP URL correct?
+   - Check the app for the exact path (/live.sdp, /video, /h264, etc.)
+
+3. Are phone and PC on same WiFi?
+   - Your Windows is at 10.0.0.241
+   - Your phone is at 10.0.0.24
+   - Should be on same network (10.0.0.x)
+
+================================================================================
+
+
