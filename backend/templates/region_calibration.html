@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Region Calibration - Camera Alignment System</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: #333;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 1600px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 20px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      overflow: hidden;
+    }
+
+    header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 30px;
+      text-align: center;
+    }
+
+    h1 {
+      font-size: 2.5em;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      font-size: 1.2em;
+      opacity: 0.9;
+    }
+
+    .main-content {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 30px;
+      padding: 30px;
+    }
+
+    .canvas-section {
+      background: #f8f9fa;
+      border-radius: 15px;
+      padding: 20px;
+    }
+
+    .canvas-container {
+      position: relative;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+    }
+
+    #mainCanvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      cursor: crosshair;
+    }
+
+    .video-container {
+      position: relative;
+      width: 100%;
+      height: 0;
+      padding-bottom: 75%;
+      /* 4:3 aspect ratio */
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    #videoElement {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .controls {
+      margin-top: 20px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 8px;
+      font-size: 1em;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+
+    .btn-success {
+      background: linear-gradient(135deg, #56ab2f 0%, #a8e063 100%);
+      color: white;
+    }
+
+    .btn-danger {
+      background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%);
+      color: white;
+    }
+
+    .btn-secondary {
+      background: linear-gradient(135deg, #bdc3c7 0%, #2c3e50 100%);
+      color: white;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none !important;
+    }
+
+    .info-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .panel {
+      background: #f8f9fa;
+      border-radius: 15px;
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    }
+
+    .panel h2 {
+      font-size: 1.5em;
+      margin-bottom: 15px;
+      color: #667eea;
+      border-bottom: 2px solid #667eea;
+      padding-bottom: 10px;
+    }
+
+    .status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 15px;
+      background: white;
+      border-radius: 10px;
+      margin-bottom: 15px;
+    }
+
+    .status-dot {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+
+    .status-dot.inactive {
+      background: #e74c3c;
+    }
+
+    .status-dot.active {
+      background: #2ecc71;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0.5;
+      }
+    }
+
+    .points-display {
+      background: white;
+      border-radius: 10px;
+      padding: 15px;
+    }
+
+    .point-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-bottom: 1px solid #eee;
+    }
+
+    .point-item:last-child {
+      border-bottom: none;
+    }
+
+    .point-label {
+      font-weight: 600;
+      color: #667eea;
+    }
+
+    .quality-metrics {
+      display: grid;
+      gap: 15px;
+    }
+
+    .metric-item {
+      background: white;
+      border-radius: 10px;
+      padding: 15px;
+    }
+
+    .metric-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .metric-name {
+      font-weight: 600;
+      color: #333;
+    }
+
+    .metric-change {
+      font-size: 1.2em;
+      font-weight: bold;
+    }
+
+    .metric-change.positive {
+      color: #e74c3c;
+    }
+
+    .metric-change.negative {
+      color: #2ecc71;
+    }
+
+    .metric-change.neutral {
+      color: #95a5a6;
+    }
+
+    .metric-bar {
+      height: 6px;
+      background: #ecf0f1;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    .metric-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+      transition: width 0.3s ease;
+    }
+
+    .metric-values {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85em;
+      color: #7f8c8d;
+      margin-top: 5px;
+    }
+
+    .alignment-display {
+      background: white;
+      border-radius: 10px;
+      padding: 20px;
+      text-align: center;
+    }
+
+    .region-status {
+      font-size: 2em;
+      font-weight: bold;
+      padding: 20px;
+      border-radius: 10px;
+      margin: 15px 0;
+    }
+
+    .region-status.inside {
+      background: linear-gradient(135deg, #56ab2f 0%, #a8e063 100%);
+      color: white;
+    }
+
+    .region-status.outside {
+      background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%);
+      color: white;
+    }
+
+    .directional-guide {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 20px 0;
+    }
+
+    .direction-cell {
+      padding: 20px;
+      border-radius: 8px;
+      background: #f8f9fa;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2em;
+    }
+
+    .direction-cell.target {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      font-weight: bold;
+      font-size: 1.2em;
+    }
+
+    .direction-cell.active {
+      background: #ffd700;
+      animation: blink 1s infinite;
+    }
+
+    @keyframes blink {
+
+      0%,
+      50%,
+      100% {
+        opacity: 1;
+      }
+
+      25%,
+      75% {
+        opacity: 0.5;
+      }
+    }
+
+    .movement-instructions {
+      background: white;
+      border-radius: 10px;
+      padding: 15px;
+      margin-top: 15px;
+    }
+
+    .instruction-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px;
+      border-bottom: 1px solid #eee;
+    }
+
+    .instruction-item:last-child {
+      border-bottom: none;
+    }
+
+    .instruction-label {
+      font-weight: 600;
+    }
+
+    .instruction-value {
+      font-family: 'Courier New', monospace;
+      font-weight: bold;
+      color: #667eea;
+    }
+
+    #fileInput {
+      display: none;
+    }
+
+    .notification {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      padding: 15px 25px;
+      border-radius: 10px;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+      z-index: 1000;
+      animation: slideIn 0.3s ease;
+    }
+
+    @keyframes slideIn {
+      from {
+        transform: translateX(400px);
+        opacity: 0;
+      }
+
+      to {
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+
+    .notification.success {
+      background: #2ecc71;
+      color: white;
+    }
+
+    .notification.error {
+      background: #e74c3c;
+      color: white;
+    }
+
+    .notification.info {
+      background: #3498db;
+      color: white;
+    }
+
+    .loading {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 3px solid rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+      border-top-color: white;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @media (max-width: 1200px) {
+      .main-content {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <header>
+      <h1>🎯 Region Calibration System</h1>
+      <p class="subtitle">4-Point Camera Alignment with Quality Metrics</p>
+    </header>
+
+    <div class="main-content">
+      <!-- Left Column: Canvas and Controls -->
+      <div class="canvas-section">
+        <div class="canvas-container">
+          <canvas id="mainCanvas" width="1280" height="960"></canvas>
+        </div>
+
+        <div class="video-container" style="display: none;">
+          <video id="videoElement" autoplay playsinline></video>
+        </div>
+
+        <div class="controls">
+          <button class="btn-primary" onclick="uploadImage()">
+            📁 Upload Image
+          </button>
+          <button class="btn-primary" onclick="startWebcam()" id="webcamBtn">
+            📷 Start Webcam
+          </button>
+          <button class="btn-success" onclick="calibrate()" id="calibrateBtn" disabled>
+            ✓ Calibrate (0/4 points)
+          </button>
+          <button class="btn-secondary" onclick="clearPoints()" id="clearBtn" disabled>
+            ↺ Clear Points
+          </button>
+          <button class="btn-danger" onclick="resetCalibration()" id="resetBtn" disabled>
+            ⚠ Reset Calibration
+          </button>
+        </div>
+
+        <input type="file" id="fileInput" accept="image/*" onchange="handleFileSelect(event)">
+      </div>
+
+      <!-- Right Column: Info Panels -->
+      <div class="info-panel">
+        <!-- Status Panel -->
+        <div class="panel">
+          <h2>Status</h2>
+          <div class="status-indicator">
+            <div class="status-dot inactive" id="statusDot"></div>
+            <div>
+              <strong id="statusText">No Calibration</strong><br>
+              <span id="statusDetail" style="font-size: 0.9em; color: #7f8c8d;">
+                Upload an image or start webcam, then select 4 points
+              </span>
+            </div>
+          </div>
+
+          <div class="points-display" id="pointsDisplay">
+            <h3 style="margin-bottom: 10px;">Calibration Points</h3>
+            <div id="pointsList">
+              <div class="point-item">
+                <span class="point-label">Point 1 (Top-Left):</span>
+                <span id="point1">Not selected</span>
+              </div>
+              <div class="point-item">
+                <span class="point-label">Point 2 (Top-Right):</span>
+                <span id="point2">Not selected</span>
+              </div>
+              <div class="point-item">
+                <span class="point-label">Point 3 (Bottom-Right):</span>
+                <span id="point3">Not selected</span>
+              </div>
+              <div class="point-item">
+                <span class="point-label">Point 4 (Bottom-Left):</span>
+                <span id="point4">Not selected</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alignment Display -->
+        <div class="panel" id="alignmentPanel" style="display: none;">
+          <h2>Alignment</h2>
+          
+          <!-- Overall Match Display -->
+          <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 15px; border-radius: 10px; margin-bottom: 15px; text-align: center;">
+            <div style="font-size: 1.2em; font-weight: bold;">Overall Match</div>
+            <div style="font-size: 2.5em; font-weight: bold; margin: 10px 0;" id="percentMatch">--</div>
+            <div style="font-size: 0.9em; opacity: 0.9;">
+              <span id="matchQuality">--</span> | 
+              Rotation: <span id="displayRotation">--</span> | 
+              Scale: <span id="displayScale">--</span>
+            </div>
+          </div>
+          
+          <div class="alignment-display">
+            <div class="region-status inside" id="regionStatus">
+              INSIDE
+            </div>
+
+            <div class="directional-guide">
+              <div class="direction-cell" id="dir-up">↑</div>
+              <div class="direction-cell"></div>
+              <div class="direction-cell" id="dir-right">→</div>
+              <div class="direction-cell"></div>
+              <div class="direction-cell target">TARGET</div>
+              <div class="direction-cell"></div>
+              <div class="direction-cell" id="dir-left">←</div>
+              <div class="direction-cell"></div>
+              <div class="direction-cell" id="dir-down">↓</div>
+            </div>
+
+            <div class="movement-instructions">
+              <div class="instruction-item">
+                <span class="instruction-label">Move Right:</span>
+                <span class="instruction-value" id="moveRight">0.00 mm</span>
+              </div>
+              <div class="instruction-item">
+                <span class="instruction-label">Move Up:</span>
+                <span class="instruction-value" id="moveUp">0.00 mm</span>
+              </div>
+              <div class="instruction-item">
+                <span class="instruction-label">Rotate CCW:</span>
+                <span class="instruction-value" id="rotateCCW">0.00°</span>
+              </div>
+              <div class="instruction-item">
+                <span class="instruction-label">Move Closer:</span>
+                <span class="instruction-value" id="moveCloser">0.00 mm</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quality Metrics Panel -->
+        <div class="panel" id="qualityPanel" style="display: none;">
+          <h2>Image Quality Metrics</h2>
+          <div class="quality-metrics">
+            <div class="metric-item">
+              <div class="metric-header">
+                <span class="metric-name">Brightness</span>
+                <span class="metric-change neutral" id="brightnessChange">-</span>
+              </div>
+              <div class="metric-values">
+                <span>Master: <span id="brightnessMaster">-</span></span>
+                <span>Current: <span id="brightnessCurrent">-</span></span>
+              </div>
+              <div class="metric-bar">
+                <div class="metric-bar-fill" id="brightnessBar" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="metric-item">
+              <div class="metric-header">
+                <span class="metric-name">Contrast</span>
+                <span class="metric-change neutral" id="contrastChange">-</span>
+              </div>
+              <div class="metric-values">
+                <span>Master: <span id="contrastMaster">-</span></span>
+                <span>Current: <span id="contrastCurrent">-</span></span>
+              </div>
+              <div class="metric-bar">
+                <div class="metric-bar-fill" id="contrastBar" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="metric-item">
+              <div class="metric-header">
+                <span class="metric-name">Clipping</span>
+                <span class="metric-change neutral" id="clippingChange">-</span>
+              </div>
+              <div class="metric-values">
+                <span>Master: <span id="clippingMaster">-</span></span>
+                <span>Current: <span id="clippingCurrent">-</span></span>
+              </div>
+              <div class="metric-bar">
+                <div class="metric-bar-fill" id="clippingBar" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="metric-item">
+              <div class="metric-header">
+                <span class="metric-name">Saturation</span>
+                <span class="metric-change neutral" id="saturationChange">-</span>
+              </div>
+              <div class="metric-values">
+                <span>Master: <span id="saturationMaster">-</span></span>
+                <span>Current: <span id="saturationCurrent">-</span></span>
+              </div>
+              <div class="metric-bar">
+                <div class="metric-bar-fill" id="saturationBar" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/region_calibration.js"></script>
+</body>
+
+</html>
