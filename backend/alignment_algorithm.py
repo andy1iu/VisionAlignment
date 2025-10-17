@@ -307,6 +307,10 @@ class AdvancedAlignmentDetector:
             template_metadata["calibration_points"] = calibration_points.tolist()
             template_metadata["roi_size"] = (width, height)
 
+            # Store the calibration center (center of the 4 points in original image)
+            calibration_center = np.mean(calibration_points, axis=0)
+            template_metadata["calibration_center"] = calibration_center.tolist()
+
             # Create master template
             master_template = MasterTemplate(
                 template_id=template_id,
@@ -1002,14 +1006,19 @@ class AdvancedAlignmentDetector:
             # Calculate the center of the region in current image
             current_center = np.mean(current_corners, axis=0)
 
-            # Calculate the center of the full image
-            img_h, img_w = gray_image.shape[:2]
-            image_center = np.array([img_w / 2.0, img_h / 2.0])
+            # Get the calibration center from template metadata
+            # This is where the region WAS when we calibrated
+            calibration_center = np.array(template.metadata.get(
+                "calibration_center",
+                # fallback to image center
+                [gray_image.shape[1] / 2.0, gray_image.shape[0] / 2.0]
+            ))
 
-            # Position offset: how far the region center is from image center
+            # Position offset: how far the current region center is from calibration position
+            # Positive X = region moved right, Positive Y = region moved down
             position_offset = (
-                float(current_center[0] - image_center[0]),
-                float(current_center[1] - image_center[1])
+                float(current_center[0] - calibration_center[0]),
+                float(current_center[1] - calibration_center[1])
             )
 
             # Calculate rotation offset
@@ -1072,6 +1081,7 @@ class AdvancedAlignmentDetector:
 
             # Determine if region is "inside" or "outside"
             # Check if all corners are within image bounds with some margin
+            img_h, img_w = gray_image.shape[:2]
             margin = 20  # pixels
             inside = (
                 np.all(current_corners[:, 0] >= margin) and
@@ -1097,6 +1107,10 @@ class AdvancedAlignmentDetector:
                 f"Region calibration: pos=({position_offset[0]:.1f}, {position_offset[1]:.1f}), "
                 f"rot={rotation_deg:.1f}°, scale={scale_factor:.3f}, "
                 f"status={lighting_offset['region_status']}, quality={quality_score:.2f}"
+            )
+            logger.info(
+                f"Center positions: calibrated=({calibration_center[0]:.1f}, {calibration_center[1]:.1f}), "
+                f"current=({current_center[0]:.1f}, {current_center[1]:.1f})"
             )
 
             return AlignmentResult(
@@ -1870,30 +1884,37 @@ class AdvancedAlignmentDetector:
             return None
 
     def _generate_movement_instructions(self, result: AlignmentResult) -> Dict[str, float]:
-        """Generate movement instructions based on alignment result"""
+        """
+        Generate CAMERA movement instructions based on alignment result
+
+        Instructions tell how to move the CAMERA to realign the object
+        """
         instructions = {}
 
         # Convert pixel offsets to movement instructions
         # Updated for 540x720 resolution with vertical orientation
         pixel_to_mm = 0.146
 
-        # Position offset represents: "where the object IS relative to template position"
-        # Instructions represent: "how to move the object to match template"
-        # These have OPPOSITE signs
+        # Position offset represents: "where the object IS relative to calibrated position"
+        # Instructions represent: "how to move the CAMERA to FIX the misalignment"
+        # Camera must move OPPOSITE to object displacement
         #
-        # Example: If position_offset.x = +10 (object is 10px to the RIGHT of where it should be)
-        #          Then moveRight = -10 (move LEFT to correct)
+        # Example: If position_offset.x = +10 (object drifted RIGHT)
+        #          Then moveRight = -10 (move camera LEFT to compensate)
         #
-        # Example: If position_offset.y = -10 (object is 10px ABOVE where it should be, negative Y)
-        #          Then moveUp = +10 (move DOWN/away to correct, positive moveUp)
+        # Example: If position_offset.y = +10 (object drifted DOWN)
+        #          Then moveUp = +10 (move camera UP to compensate)
+        #
+        # Example: If rotation_offset = +80° (object rotated CCW)
+        #          Then rotateCCW = -80° (rotate camera CW to compensate)
 
-        # Horizontal movement (moveRight): negate the offset
-        instructions['moveRight'] = -result.position_offset[0] * pixel_to_mm
+        # Horizontal movement (moveRight): camera moves in SAME direction as object drift
+        instructions['moveRight'] = result.position_offset[0] * pixel_to_mm
 
-        # Vertical movement (moveUp): negate the offset (Y axis is already in correct direction)
+        # Vertical movement (moveUp): camera moves in SAME direction as Y offset
         instructions['moveUp'] = -result.position_offset[1] * pixel_to_mm
 
-        # Rotation (rotateCCW): negate the offset
+        # Rotation (rotateCCW): camera rotates OPPOSITE to object rotation
         instructions['rotateCCW'] = -result.rotation_offset
 
         # Normalize rotation to [-90, 90] range since 110° CW == -70° CCW

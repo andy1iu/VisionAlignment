@@ -58,7 +58,7 @@ function handleFileSelect(event) {
     const img = new Image();
     img.onload = () => {
       state.currentImage = img;
-      
+
       // If already calibrated, keep calibration and run detection on new image
       if (state.isCalibrated) {
         drawImageOnCanvas(img);
@@ -535,7 +535,7 @@ async function detectAlignment() {
     if (data.success) {
       // Draw alignment arrow on canvas
       drawAlignmentArrow(data);
-      
+
       // Update displays
       updateAlignmentDisplay(data);
       updateQualityMetrics(data.lighting_offset);
@@ -557,11 +557,11 @@ async function detectAlignment() {
 // Draw alignment arrow from calibration center to current object center
 function drawAlignmentArrow(data) {
   if (!data.calibration_center || !data.current_center) return;
-  
+
   // Redraw image and points first
   drawImageOnCanvas(state.currentImage);
   redrawPoints();
-  
+
   // Convert original image coordinates to canvas coordinates
   const imgX = parseFloat(canvas.dataset.imageX || 0);
   const imgY = parseFloat(canvas.dataset.imageY || 0);
@@ -569,19 +569,19 @@ function drawAlignmentArrow(data) {
   const imgH = parseFloat(canvas.dataset.imageHeight || canvas.height);
   const origW = parseFloat(canvas.dataset.originalWidth);
   const origH = parseFloat(canvas.dataset.originalHeight);
-  
+
   const scaleX = imgW / origW;
   const scaleY = imgH / origH;
-  
+
   const fromX = imgX + data.calibration_center.x * scaleX;
   const fromY = imgY + data.calibration_center.y * scaleY;
   const toX = imgX + data.current_center.x * scaleX;
   const toY = imgY + data.current_center.y * scaleY;
-  
+
   // Draw arrow
   const headLen = 20;
   const angle = Math.atan2(toY - fromY, toX - fromX);
-  
+
   // Arrow line
   ctx.strokeStyle = '#00ff00';
   ctx.lineWidth = 4;
@@ -590,29 +590,29 @@ function drawAlignmentArrow(data) {
   ctx.moveTo(fromX, fromY);
   ctx.lineTo(toX, toY);
   ctx.stroke();
-  
+
   // Arrow head
   ctx.fillStyle = '#00ff00';
   ctx.beginPath();
   ctx.moveTo(toX, toY);
-  ctx.lineTo(toX - headLen * Math.cos(angle - Math.PI / 6), 
-             toY - headLen * Math.sin(angle - Math.PI / 6));
-  ctx.lineTo(toX - headLen * Math.cos(angle + Math.PI / 6), 
-             toY - headLen * Math.sin(angle + Math.PI / 6));
+  ctx.lineTo(toX - headLen * Math.cos(angle - Math.PI / 6),
+    toY - headLen * Math.sin(angle - Math.PI / 6));
+  ctx.lineTo(toX - headLen * Math.cos(angle + Math.PI / 6),
+    toY - headLen * Math.sin(angle + Math.PI / 6));
   ctx.closePath();
   ctx.fill();
-  
+
   // Draw labels
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#000000';
   ctx.lineWidth = 3;
   ctx.font = 'bold 14px Arial';
   ctx.textAlign = 'center';
-  
+
   // "TARGET" at calibration center
   ctx.strokeText('TARGET', fromX, fromY - 10);
   ctx.fillText('TARGET', fromX, fromY - 10);
-  
+
   // "CURRENT" at object center
   ctx.strokeText('CURRENT', toX, toY - 10);
   ctx.fillText('CURRENT', toX, toY - 10);
@@ -623,20 +623,20 @@ function updateAlignmentDisplay(data) {
   // Update overall match percentage
   const percentMatch = data.percent_match || 0;
   document.getElementById('percentMatch').textContent = `${percentMatch.toFixed(1)}%`;
-  
+
   // Update match quality assessment
   let matchQuality = 'POOR';
   if (percentMatch >= 95) matchQuality = 'EXCELLENT';
   else if (percentMatch >= 85) matchQuality = 'GOOD';
   else if (percentMatch >= 70) matchQuality = 'FAIR';
   document.getElementById('matchQuality').textContent = matchQuality;
-  
+
   // Update rotation and scale display
   const rotation = data.rotation_offset || 0;
   const scale = data.scale_factor || 1.0;
   document.getElementById('displayRotation').textContent = `${rotation.toFixed(2)}°`;
   document.getElementById('displayScale').textContent = `${scale.toFixed(3)}x`;
-  
+
   // Update region status
   const regionStatus = document.getElementById('regionStatus');
   const status = data.lighting_offset?.region_status || 'UNKNOWN';
@@ -644,21 +644,24 @@ function updateAlignmentDisplay(data) {
   regionStatus.className = 'region-status ' + status.toLowerCase();
 
   // Update movement instructions with detailed formatting
-  const moveRight = data.position_offset?.x || 0;
-  const moveUp = data.position_offset?.y || 0;
-  
+  // Use the instruction values instead of raw offsets
+  const moveRight = data.instructions?.moveRight || 0;
+  const moveUp = data.instructions?.moveUp || 0;
+  const rotateCCW = data.instructions?.rotateCCW || 0;
+  const moveCloser = data.instructions?.moveCloser || 0;
+
   document.getElementById('moveRight').textContent =
-    `${moveRight.toFixed(2)} px ${moveRight > 0 ? '→' : moveRight < 0 ? '←' : ''}`;
+    `${moveRight.toFixed(2)} mm ${moveRight > 0 ? '→' : moveRight < 0 ? '←' : ''}`;
   document.getElementById('moveUp').textContent =
-    `${moveUp.toFixed(2)} px ${moveUp > 0 ? '↓' : moveUp < 0 ? '↑' : ''}`;
+    `${moveUp.toFixed(2)} mm ${moveUp > 0 ? '↑' : moveUp < 0 ? '↓' : ''}`;
   document.getElementById('rotateCCW').textContent =
-    `${rotation.toFixed(2)}° ${rotation > 0 ? '↺' : rotation < 0 ? '↻' : ''}`;
+    `${rotateCCW.toFixed(2)}° ${rotateCCW > 0 ? '↺' : rotateCCW < 0 ? '↻' : ''}`;
   document.getElementById('moveCloser').textContent =
-    `${((1 - scale) * 100).toFixed(2)}% ${scale < 1 ? '↑' : scale > 1 ? '↓' : ''}`;
+    `${moveCloser.toFixed(2)} mm ${moveCloser > 0 ? '↑' : moveCloser < 0 ? '↓' : ''}`;
 
   // Update directional indicators
   updateDirectionalGuide(data.instructions);
-  
+
   console.log(`✅ Alignment updated: ${percentMatch.toFixed(1)}% match, ${status} region`);
 }
 
