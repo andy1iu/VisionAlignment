@@ -472,6 +472,9 @@
           <button class="btn-primary" onclick="startWebcam()" id="webcamBtn">
             📷 Start Webcam
           </button>
+          <button class="btn-primary" onclick="togglePhoneCamera()" id="phoneCameraBtn">
+            📱 Phone Camera
+          </button>
           <button class="btn-success" onclick="calibrate()" id="calibrateBtn" disabled>
             ✓ Calibrate (0/4 points)
           </button>
@@ -481,6 +484,30 @@
           <button class="btn-danger" onclick="resetCalibration()" id="resetBtn" disabled>
             ⚠ Reset Calibration
           </button>
+        </div>
+
+        <!-- Phone Camera URL Input -->
+        <div id="phoneCameraInput" style="display: none; margin-top: 15px; padding: 15px; background: white; border-radius: 10px;">
+          <label for="streamUrl" style="display: block; margin-bottom: 8px; font-weight: 600; color: #667eea;">
+            Camera Stream URL:
+          </label>
+          <div style="display: flex; gap: 10px;">
+            <input
+              type="text"
+              id="streamUrl"
+              placeholder="http://192.168.x.x:8080/video"
+              style="flex: 1; padding: 10px; border: 2px solid #667eea; border-radius: 8px; font-size: 1em;"
+            />
+            <button class="btn-success" onclick="connectPhoneCamera()" id="connectBtn">
+              Connect
+            </button>
+            <button class="btn-danger" onclick="disconnectPhoneCamera()" id="disconnectBtn" style="display: none;">
+              Disconnect
+            </button>
+          </div>
+          <div style="margin-top: 10px; font-size: 0.9em; color: #7f8c8d;">
+            Example: http://192.168.1.100:8080/video (IP Webcam app) or rtsp://192.168.1.100:8080/h264_ulaw.sdp
+          </div>
         </div>
 
         <input type="file" id="fileInput" accept="image/*" onchange="handleFileSelect(event)">

@@ -7,6 +7,7 @@ const state = {
   isCalibrated: false,
   webcamStream: null,
   webcamActive: false,
+  phoneCameraActive: false,
   detectionInterval: null
 };
 
@@ -384,14 +385,14 @@ async function calibrate() {
 
       showNotification('Calibration successful!', 'success');
 
-      // Start continuous detection if webcam is active
-      if (state.webcamActive) {
-        console.log('Starting continuous detection (webcam active)');
+      // Run initial detection immediately
+      console.log('Running initial alignment detection...');
+      setTimeout(() => detectAlignment(), 100);
+
+      // Start continuous detection if webcam or phone camera is active
+      if (state.webcamActive || state.phoneCameraActive) {
+        console.log('Starting continuous detection (camera active)');
         startContinuousDetection();
-      } else {
-        // If using static image, run detection once to show initial alignment
-        console.log('Running initial detection on calibrated image');
-        detectAlignment();
       }
     } else {
       console.error('Calibration failed:', data.error);
@@ -506,17 +507,34 @@ function startContinuousDetection() {
     clearInterval(state.detectionInterval);
   }
 
-  state.detectionInterval = setInterval(() => {
-    if (state.webcamActive && state.isCalibrated) {
-      detectAlignment();
-    }
-  }, 1000); // 1 FPS for detection
+  // Only use interval for webcam, phone camera already detects on each frame
+  if (state.webcamActive) {
+    state.detectionInterval = setInterval(() => {
+      if (state.webcamActive && state.isCalibrated) {
+        detectAlignment();
+      }
+    }, 1000); // 1 FPS for detection
+    console.log('Started continuous detection interval for webcam');
+  } else if (state.phoneCameraActive) {
+    console.log('Phone camera active - detection happens on each frame capture');
+  }
 }
 
 // Detect alignment
 async function detectAlignment() {
-  if (!state.isCalibrated || !state.currentImage) return;
+  console.log('detectAlignment() called, isCalibrated:', state.isCalibrated, 'hasImage:', !!state.currentImage);
 
+  if (!state.isCalibrated) {
+    console.log('Skipping detection - not calibrated yet');
+    return;
+  }
+
+  if (!state.currentImage) {
+    console.log('Skipping detection - no current image');
+    return;
+  }
+
+  console.log('Starting alignment detection...');
   const imageBase64 = getCanvasImageBase64();
 
   try {
@@ -531,8 +549,10 @@ async function detectAlignment() {
     });
 
     const data = await response.json();
+    console.log('Alignment detection response:', data);
 
     if (data.success) {
+      console.log('✅ Alignment detected successfully!');
       // Draw alignment arrow on canvas
       drawAlignmentArrow(data);
 
@@ -717,6 +737,129 @@ function updateQualityMetrics(lighting) {
     const barWidth = Math.min(100, Math.abs(change) * 5);
     document.getElementById(`${metric}Bar`).style.width = `${barWidth}%`;
   });
+}
+
+// Toggle phone camera input
+function togglePhoneCamera() {
+  const input = document.getElementById('phoneCameraInput');
+  if (input.style.display === 'none') {
+    input.style.display = 'block';
+  } else {
+    input.style.display = 'none';
+  }
+}
+
+// Connect to phone camera stream
+async function connectPhoneCamera() {
+  const streamUrl = document.getElementById('streamUrl').value.trim();
+
+  if (!streamUrl) {
+    showNotification('Please enter a stream URL', 'error');
+    return;
+  }
+
+  try {
+    showNotification('Connecting to camera...', 'info');
+
+    const response = await fetch('/api/camera/connect', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        stream_url: streamUrl
+      })
+    });
+
+    const data = await response.json();
+
+    if (data.success) {
+      state.phoneCameraActive = true;
+      document.getElementById('connectBtn').style.display = 'none';
+      document.getElementById('disconnectBtn').style.display = 'inline-block';
+      document.getElementById('phoneCameraBtn').classList.remove('btn-primary');
+      document.getElementById('phoneCameraBtn').classList.add('btn-danger');
+      document.getElementById('streamUrl').disabled = true;
+
+      showNotification(`Connected via ${data.handler}!`, 'success');
+
+      // Start capturing frames
+      capturePhoneCameraFrame();
+    } else {
+      showNotification(`Connection failed: ${data.error}`, 'error');
+    }
+  } catch (error) {
+    console.error('Connection error:', error);
+    showNotification('Failed to connect to camera', 'error');
+  }
+}
+
+// Disconnect from phone camera stream
+async function disconnectPhoneCamera() {
+  try {
+    const response = await fetch('/api/camera/disconnect', {
+      method: 'POST'
+    });
+
+    const data = await response.json();
+
+    if (data.success) {
+      state.phoneCameraActive = false;
+      document.getElementById('connectBtn').style.display = 'inline-block';
+      document.getElementById('disconnectBtn').style.display = 'none';
+      document.getElementById('phoneCameraBtn').classList.remove('btn-danger');
+      document.getElementById('phoneCameraBtn').classList.add('btn-primary');
+      document.getElementById('streamUrl').disabled = false;
+
+      if (state.detectionInterval) {
+        clearInterval(state.detectionInterval);
+        state.detectionInterval = null;
+      }
+
+      showNotification('Disconnected from camera', 'info');
+    }
+  } catch (error) {
+    console.error('Disconnection error:', error);
+    showNotification('Failed to disconnect from camera', 'error');
+  }
+}
+
+// Capture frame from phone camera
+async function capturePhoneCameraFrame() {
+  if (!state.phoneCameraActive) return;
+
+  try {
+    const response = await fetch('/api/camera/frame');
+    const data = await response.json();
+
+    if (data.success && data.frame) {
+      console.log('Phone camera frame received, size:', data.width, 'x', data.height);
+      const img = new Image();
+      img.onload = () => {
+        state.currentImage = img;
+        drawImageOnCanvas(img);
+        redrawPoints(); // Redraw calibration points on new frame
+
+        // If calibrated, detect alignment
+        if (state.isCalibrated) {
+          console.log('Phone camera frame loaded, triggering alignment detection');
+          detectAlignment();
+        } else {
+          console.log('Phone camera frame loaded, but not calibrated yet');
+        }
+      };
+      img.src = data.frame;
+    } else {
+      console.warn('No frame available from camera:', data.error);
+    }
+  } catch (error) {
+    console.error('Frame capture error:', error);
+  }
+
+  // Schedule next capture
+  if (state.phoneCameraActive) {
+    setTimeout(capturePhoneCameraFrame, 500); // 2 FPS
+  }
 }
 
 // Reset calibration

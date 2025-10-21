@@ -14,7 +14,10 @@ import logging
 from alignment_algorithm import AdvancedAlignmentDetector, AlignmentMethod
 import os
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any, Dict, Optional
+import requests
+import threading
+import time
 
 # Configure logging
 logging.basicConfig(
@@ -27,19 +30,19 @@ logger = logging.getLogger(__name__)
 def convert_numpy_types(obj: Any) -> Any:
     """
     Recursively convert numpy types to Python native types for JSON serialization
-    
+
     Args:
         obj: Object that may contain numpy types
-        
+
     Returns:
         Object with all numpy types converted to Python native types
     """
     if isinstance(obj, np.bool_):
         return bool(obj)
-    elif isinstance(obj, (np.int_, np.intc, np.intp, np.int8, np.int16, np.int32, np.int64,
+    elif isinstance(obj, (np.integer, np.int8, np.int16, np.int32, np.int64,
                           np.uint8, np.uint16, np.uint32, np.uint64)):
         return int(obj)
-    elif isinstance(obj, (np.float_, np.float16, np.float32, np.float64)):
+    elif isinstance(obj, (np.floating, np.float16, np.float32, np.float64)):
         return float(obj)
     elif isinstance(obj, np.ndarray):
         return obj.tolist()
@@ -63,6 +66,20 @@ calibration_state = {
     "template_id": None,
     "calibration_points": None,
     "master_image": None
+}
+
+# Camera stream state
+camera_state = {
+    "stream_url": None,
+    "video_capture": None,
+    "stream_active": False,
+    "latest_frame": None,
+    "frame_lock": threading.Lock(),
+    "stream_thread": None,
+    "stream_handler": None,  # 'opencv' or 'mjpeg'
+    "mjpeg_response": None,
+    "mjpeg_iterator": None,
+    "mjpeg_buffer": bytearray()
 }
 
 
@@ -101,6 +118,124 @@ def image_to_base64(image):
     except Exception as e:
         logger.error(f"Failed to encode image to base64: {e}")
         return None
+
+
+def _open_rtsp_stream(url: str, transport: str = "udp") -> bool:
+    """Open RTSP stream with OpenCV"""
+    try:
+        os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = f"rtsp_transport;{transport}"
+        cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+        if cap and cap.isOpened():
+            camera_state["video_capture"] = cap
+            return True
+        if cap:
+            cap.release()
+        return False
+    except Exception as e:
+        logger.error(f"Failed to open RTSP stream via {transport}: {e}")
+        return False
+
+
+def _open_mjpeg_stream(url: str) -> bool:
+    """Open MJPEG stream with requests"""
+    try:
+        if camera_state["mjpeg_response"]:
+            camera_state["mjpeg_response"].close()
+        camera_state["mjpeg_response"] = requests.get(url, stream=True, timeout=5)
+        if camera_state["mjpeg_response"].status_code != 200:
+            raise Exception(f"HTTP {camera_state['mjpeg_response'].status_code}")
+        camera_state["mjpeg_iterator"] = camera_state["mjpeg_response"].iter_content(chunk_size=1024)
+        camera_state["mjpeg_buffer"] = bytearray()
+        return True
+    except Exception as e:
+        logger.error(f"Failed to open MJPEG stream: {e}")
+        if camera_state["mjpeg_response"]:
+            camera_state["mjpeg_response"].close()
+        camera_state["mjpeg_response"] = None
+        camera_state["mjpeg_iterator"] = None
+        camera_state["mjpeg_buffer"] = bytearray()
+        return False
+
+
+def _close_mjpeg_stream():
+    """Close MJPEG stream"""
+    if camera_state["mjpeg_response"]:
+        try:
+            camera_state["mjpeg_response"].close()
+        except Exception:
+            pass
+    camera_state["mjpeg_response"] = None
+    camera_state["mjpeg_iterator"] = None
+    camera_state["mjpeg_buffer"] = bytearray()
+
+
+def _read_mjpeg_frame() -> Optional[np.ndarray]:
+    """Read a frame from MJPEG stream"""
+    if not camera_state["mjpeg_iterator"]:
+        if not _open_mjpeg_stream(camera_state["stream_url"]):
+            return None
+
+    try:
+        for chunk in camera_state["mjpeg_iterator"]:
+            camera_state["mjpeg_buffer"].extend(chunk)
+
+            start = camera_state["mjpeg_buffer"].find(b'\xff\xd8')
+            end = camera_state["mjpeg_buffer"].find(b'\xff\xd9')
+
+            if start != -1 and end != -1 and end > start:
+                jpg_bytes = camera_state["mjpeg_buffer"][start:end + 2]
+                camera_state["mjpeg_buffer"] = camera_state["mjpeg_buffer"][end + 2:]
+                np_bytes = np.frombuffer(jpg_bytes, dtype=np.uint8)
+                frame = cv2.imdecode(np_bytes, cv2.IMREAD_COLOR)
+                if frame is not None:
+                    return frame
+
+        logger.error("MJPEG stream ended unexpectedly")
+        _close_mjpeg_stream()
+        return None
+    except Exception as e:
+        logger.error(f"Error reading MJPEG stream: {e}")
+        _close_mjpeg_stream()
+        return None
+
+
+def _stream_reader_thread():
+    """Background thread to read frames from OpenCV stream"""
+    while camera_state["stream_active"]:
+        if not camera_state["video_capture"]:
+            time.sleep(0.1)
+            continue
+
+        ret, frame = camera_state["video_capture"].read()
+        if ret and frame is not None:
+            # Rotate frame 90 degrees clockwise for vertical orientation
+            frame = cv2.rotate(frame, cv2.ROTATE_90_CLOCKWISE)
+            with camera_state["frame_lock"]:
+                camera_state["latest_frame"] = frame
+        else:
+            logger.warning("Stream frame grab failed")
+            time.sleep(0.1)
+
+    logger.info("Stream reader thread exiting")
+
+
+def _start_stream_thread():
+    """Start the stream reader thread"""
+    if camera_state["stream_thread"] and camera_state["stream_thread"].is_alive():
+        return
+
+    camera_state["latest_frame"] = None
+    camera_state["stream_thread"] = threading.Thread(target=_stream_reader_thread, daemon=True)
+    camera_state["stream_thread"].start()
+
+
+def _stop_stream_thread():
+    """Stop the stream reader thread"""
+    if camera_state["stream_thread"] and camera_state["stream_thread"].is_alive():
+        camera_state["stream_thread"].join(timeout=1.0)
+    camera_state["stream_thread"] = None
+    with camera_state["frame_lock"]:
+        camera_state["latest_frame"] = None
 
 
 @app.route('/')
@@ -293,13 +428,156 @@ def reset_calibration():
         }), 500
 
 
+@app.route('/api/camera/connect', methods=['POST'])
+def connect_camera():
+    """
+    Connect to a camera stream
+
+    Expected JSON:
+    {
+        "stream_url": "http://192.168.x.x:8080/video"
+    }
+    """
+    try:
+        data = request.json
+        stream_url = data.get('stream_url')
+
+        if not stream_url:
+            return jsonify({
+                "success": False,
+                "error": "stream_url is required"
+            }), 400
+
+        # Stop any existing stream
+        _stop_camera_stream()
+
+        camera_state["stream_url"] = stream_url
+        camera_state["stream_handler"] = None
+
+        # Try OpenCV first (works for RTSP and some HTTP streams)
+        if _open_rtsp_stream(stream_url, "udp") or _open_rtsp_stream(stream_url, "tcp"):
+            camera_state["stream_handler"] = "opencv"
+            camera_state["stream_active"] = True
+            _start_stream_thread()
+            logger.info(f"Connected to camera stream via OpenCV: {stream_url}")
+            return jsonify({
+                "success": True,
+                "handler": "opencv",
+                "message": "Camera stream connected successfully"
+            })
+
+        # Fallback to MJPEG parsing for HTTP streams
+        if stream_url.startswith("http://") or stream_url.startswith("https://"):
+            if _open_mjpeg_stream(stream_url):
+                camera_state["stream_handler"] = "mjpeg"
+                camera_state["stream_active"] = True
+                logger.info(f"Connected to camera stream via MJPEG: {stream_url}")
+                return jsonify({
+                    "success": True,
+                    "handler": "mjpeg",
+                    "message": "Camera stream connected successfully"
+                })
+
+        return jsonify({
+            "success": False,
+            "error": f"Failed to connect to stream: {stream_url}"
+        }), 500
+
+    except Exception as e:
+        logger.error(f"Camera connection failed: {e}", exc_info=True)
+        return jsonify({
+            "success": False,
+            "error": str(e)
+        }), 500
+
+
+@app.route('/api/camera/disconnect', methods=['POST'])
+def disconnect_camera():
+    """Disconnect from camera stream"""
+    try:
+        _stop_camera_stream()
+        return jsonify({
+            "success": True,
+            "message": "Camera stream disconnected"
+        })
+    except Exception as e:
+        logger.error(f"Camera disconnection failed: {e}", exc_info=True)
+        return jsonify({
+            "success": False,
+            "error": str(e)
+        }), 500
+
+
+@app.route('/api/camera/frame', methods=['GET'])
+def get_camera_frame():
+    """Get latest frame from camera stream"""
+    try:
+        if not camera_state["stream_active"]:
+            return jsonify({
+                "success": False,
+                "error": "No active camera stream"
+            }), 400
+
+        frame = None
+
+        if camera_state["stream_handler"] == "opencv":
+            with camera_state["frame_lock"]:
+                if camera_state["latest_frame"] is not None:
+                    frame = camera_state["latest_frame"].copy()
+        elif camera_state["stream_handler"] == "mjpeg":
+            frame = _read_mjpeg_frame()
+            # Rotate frame for consistency
+            if frame is not None:
+                frame = cv2.rotate(frame, cv2.ROTATE_90_CLOCKWISE)
+
+        if frame is None:
+            return jsonify({
+                "success": False,
+                "error": "No frame available"
+            }), 404
+
+        # Encode frame to base64
+        frame_base64 = image_to_base64(frame)
+
+        return jsonify({
+            "success": True,
+            "frame": frame_base64,
+            "width": frame.shape[1],
+            "height": frame.shape[0]
+        })
+
+    except Exception as e:
+        logger.error(f"Failed to get camera frame: {e}", exc_info=True)
+        return jsonify({
+            "success": False,
+            "error": str(e)
+        }), 500
+
+
+def _stop_camera_stream():
+    """Stop and clean up camera stream"""
+    camera_state["stream_active"] = False
+    _stop_stream_thread()
+
+    if camera_state["video_capture"]:
+        camera_state["video_capture"].release()
+        camera_state["video_capture"] = None
+
+    _close_mjpeg_stream()
+
+    camera_state["stream_url"] = None
+    camera_state["stream_handler"] = None
+
+
 @app.route('/api/status', methods=['GET'])
 def get_status():
     """Get current calibration status"""
     return jsonify({
         "has_template": calibration_state["has_template"],
         "template_id": calibration_state["template_id"],
-        "points_count": len(calibration_state["calibration_points"]) if calibration_state["calibration_points"] else 0
+        "points_count": len(calibration_state["calibration_points"]) if calibration_state["calibration_points"] else 0,
+        "camera_connected": camera_state["stream_active"],
+        "camera_url": camera_state["stream_url"]
     })
 
 

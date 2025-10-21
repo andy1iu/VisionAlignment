@@ -1,0 +1,201 @@
+\documentclass[aspectratio=169]{beamer}
+\usetheme{Madrid}
+\usecolortheme{default}
+
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{tikz}
+
+\definecolor{fordblue}{RGB}{0,45,114}
+\definecolor{techgray}{RGB}{52,73,94}
+\definecolor{accentgreen}{RGB}{39,174,96}
+
+\setbeamercolor{structure}{fg=fordblue}
+\setbeamercolor{title}{fg=fordblue}
+\setbeamercolor{frametitle}{fg=white,bg=fordblue}
+
+\title[Ford Vision Alignment Overview]{Ford Vision Station Alignment System}
+\subtitle{Integrated UI + Computer Vision Platform for Manufacturing Precision}
+\author{Vision Alignment Team}
+\institute{Ford Hackathon Initiative}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Agenda}
+  \tableofcontents
+\end{frame}
+
+\section{Ford Challenge}
+
+\begin{frame}{Original Ford Project Brief}
+  \begin{block}{Ford Hackathon Problem Statement}
+    \textit{"Develop a vision station alignment system for manufacturing that provides real-time feedback to operators, ensuring precise part positioning for quality assembly processes."}
+  \end{block}
+  \vspace{0.4cm}
+  \textbf{Key Requirements from Ford:}
+  \begin{itemize}
+    \item Real-time operator guidance at the alignment workstation
+    \item Accuracy suitable for automotive assembly tolerances
+    \item Factory-ready UI optimized for rugged touchscreens
+    \item Integration path for Basler industrial cameras
+  \end{itemize}
+\end{frame}
+
+\section{Solution Snapshot}
+
+\begin{frame}{End-to-End System Overview}
+  \begin{columns}
+    \column{0.52\textwidth}
+      \textbf{Dual-Stack Architecture}
+      \begin{itemize}
+        \item React 18 + TypeScript UI (\texttt{src/})
+        \item Python CV backend (\texttt{backend/alignment\_algorithm.py})
+        \item REST + WebSocket services for alignment, camera control
+        \item Shared assets for templates \& QA images
+      \end{itemize}
+    \column{0.48\textwidth}
+      \textbf{Operator Experience}
+      \begin{itemize}
+        \item Single-screen dashboard with live/preview feeds
+        \item Percent match gauge and movement instructions
+        \item Audit trail, alerting, and SMS notification hooks
+        \item Morph slider for template vs. live comparison
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\section{Operator Interface}
+
+\begin{frame}{Factory-Optimized Operator UI}
+  \textbf{Design Highlights (README.md)}
+  \begin{itemize}
+    \item Google Docs-inspired minimalist layout with high-contrast palette
+    \item Large (44px+) touch targets for gloved operation
+    \item Responsive camera panel with live/preview toggle and overlays
+    \item Animated percent-match gauge with color-coded thresholds
+    \item Movement callouts: arrows, rotation dial, mm \& degree metrics
+    \item Accessibility focus: ARIA labels, keyboard navigation, clear typography
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Operational Oversight Features}
+  \textbf{Services \& Components (\texttt{src/components}, \texttt{src/services})}
+  \begin{itemize}
+    \item Real-time alignment polling via \texttt{alignmentService} with debug logging stream
+    \item HealthPanel traffic lights monitoring master template fidelity
+    \item Audit trail with CSV export, system/user action logging, and retention controls
+    \item Alert system with acknowledge/dismiss flows, sound toggle, SMS readiness
+    \item Morph slider and preview validation for operator trust before commit
+    \item Configurable template selection and continuous detection cadence
+  \end{itemize}
+\end{frame}
+
+\section{Computer Vision Engine}
+
+\begin{frame}{Alignment Algorithm Core}
+  \textbf{AdvancedAlignmentDetector (backend/alignment\_algorithm.py)}
+  \begin{itemize}
+    \item Master template management with pre-processing \& feature caches
+    \item Hybrid detection combining ECC alignment + multi-scale template matching
+    \item Bounding-box assisted pose estimation with confidence gating
+    \item Movement instruction synthesis (pixel-to-mm, rotation dead zones)
+    \item ORB/SIFT/Harris helpers for feature extraction within hybrid workflow
+    \item Configurable pipeline: scale/rotation ranges, motion model, detector params
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Documented Algorithm Enhancements}
+  \textbf{Round 1 Improvements (IMPROVEMENTS\_DOCUMENTATION.md)}
+  \begin{itemize}
+    \item Added AlignmentMethod entries for SIFT, ORB, Harris alongside hybrid/template/ECC
+    \item Coarse-to-fine template pyramid search, early termination, sub-pixel refinement
+    \item FLANN matcher for SIFT, cross-check validation, adaptive method weighting
+    \item Non-Maximum Suppression in \texttt{simple\_bounding\_box.py} to cut duplicates
+    \item Parallelized bounding box detection with 2--4x throughput gains
+    \item Comprehensive \texttt{test\_improvements.py} exercising all methods end-to-end
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Intelligent Automation Roadmap}
+  \textbf{Round 2 Design (ADVANCED\_IMPROVEMENTS\_ROUND2.md)}
+  \begin{itemize}
+    \item Image quality assessment metrics (sharpness, brightness, noise warnings)
+    \item Adaptive preprocessing that tunes blur, contrast, and sharpening on the fly
+    \item Intelligent method selection based on edge density and quality heuristics
+    \item ROI tracking \& multi-scale pyramid detection for rapid video workflows
+    \item Performance telemetry + auto-pilot mode for continuous optimization
+    \item Dedicated \texttt{test\_advanced\_features.py} covering new automation flows
+  \end{itemize}
+\end{frame}
+
+\section{Infrastructure}
+
+\begin{frame}{Camera \& Data Integration}
+  \textbf{Basler PyPylon Pipeline (PYPYLON\_SETUP.md)}
+  \begin{itemize}
+    \item Backend service exposes REST + WebSocket endpoints for capture control
+    \item Supports device enumeration, initialization, streaming, and parameter tuning
+    \item Frontend camera service hooks to start/stop capture and adjust exposure/gain
+    \item IP/RTSP fallback via \texttt{VITE\_LINE1\_MAIN\_STREAM\_URL} for phone or network feeds
+    \item Guidance for production deployment: ASGI servers, SSL, CORS, auth hardening
+  \end{itemize}
+\end{frame}
+
+\section{Performance \& Validation}
+
+\begin{frame}{Performance Highlights}
+  \textbf{Benchmark Snapshots (IMPROVEMENTS\_DOCUMENTATION.md, ALGORITHM\_FLOW\_DIAGRAM.txt)}
+  \begin{itemize}
+    \item ORB: 92.2\% match in $\approx$13\,ms (real-time alignment)
+    \item SIFT: 71.6\% match in $\approx$144\,ms (robust lighting tolerance)
+    \item Hybrid: 92.2\% match with sub-pixel ($\pm0.5$px) \& $\pm0.5^\circ$ precision
+    \item Template (optimized): 4--10$\times$ faster through pyramid + early exit logic
+    \item Bounding-box NMS reduces duplicate detections by 40--60\%
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Testing \& Quality Assurance}
+  \textbf{Automation Suite}
+  \begin{itemize}
+    \item Python: \texttt{test\_improvements.py}, \texttt{test\_advanced\_features.py}, \texttt{test\_alignment\_api.py}
+    \item Shell harnesses: \texttt{test\_all\_alignments.sh}, \texttt{test\_synthetic.sh}, \texttt{test\_realistic.sh}
+    \item UI regressions via \texttt{npm run lint} and Vite preview workflows
+    \item Sample assets: synthetic and captured frames in \texttt{test\_images\_synthetic/}, \texttt{rasterized\_output/}
+    \item Videos \& animations for demonstrations (e.g., \texttt{novel\_view\_synthesis\_video.mp4})
+  \end{itemize}
+\end{frame}
+
+\section{Next Steps}
+
+\begin{frame}{Roadmap \& Opportunities}
+  \begin{itemize}
+    \item GPU acceleration (CUDA) for template matching and feature extraction
+    \item Machine learning integration for adaptive parameter tuning and detection
+    \item Kalman-filtered tracking for smoother robot guidance
+    \item Production hardening: auth, audit retention policies, observability dashboards
+    \item Expanded operator training content leveraging existing demo videos
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Closing}
+  \begin{center}
+    {\Huge\color{fordblue} Precision Alignment for Ford Manufacturing}
+
+    \vspace{0.6cm}
+    \textbf{UI + CV + Camera Integration in one deployable package}
+
+    \vspace{0.6cm}
+    92.2\% accuracy \quad|\quad 13\,ms ORB latency \quad|\quad Factory-ready UX
+
+    \vspace{0.8cm}
+    \textit{Ready for pilot deployment and continued innovation.}
+  \end{center}
+\end{frame}
+
+\end{document}
