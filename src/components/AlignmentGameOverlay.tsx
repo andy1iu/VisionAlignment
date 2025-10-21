@@ -74,14 +74,6 @@ const AlignmentGameOverlay: React.FC<AlignmentGameOverlayProps> = ({
     })
   }, [percentMatch])
 
-  // Calculate arrow directions and sizes based on instructions
-  const getArrowSize = (value: number) => {
-    const absValue = Math.abs(value)
-    if (absValue < 1) return 'small'
-    if (absValue < 5) return 'medium'
-    return 'large'
-  }
-
   const shouldShowArrow = (value: number) => Math.abs(value) > 0.1
 
   // Determine alignment status color

@@ -33,12 +33,15 @@ except ImportError:
 
 # Import alignment detector
 try:
-    from alignment_algorithm import alignment_detector, AlignmentMethod
+    from alignment_algorithm import alignment_detector, AlignmentMethod, AdvancedAlignmentDetector
     ALIGNMENT_AVAILABLE = True
     print("✓ Alignment algorithm is available")
 except ImportError as e:
     ALIGNMENT_AVAILABLE = False
     print(f"Warning: Alignment algorithm not available: {e}")
+
+# Initialize advanced alignment detector for region calibration
+calibration_detector = AdvancedAlignmentDetector() if ALIGNMENT_AVAILABLE else None
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -918,6 +921,321 @@ async def detect_alignment(request: Dict[str, Any]):
             "processing_time": 0.0,
             "timestamp": str(time.time()),
             "error": str(e)
+        }
+
+# Region Calibration API endpoints
+def convert_numpy_types(obj: Any) -> Any:
+    """
+    Recursively convert numpy types to Python native types for JSON serialization
+    """
+    if isinstance(obj, np.bool_):
+        return bool(obj)
+    elif isinstance(obj, (np.integer, np.int8, np.int16, np.int32, np.int64,
+                          np.uint8, np.uint16, np.uint32, np.uint64)):
+        return int(obj)
+    elif isinstance(obj, (np.floating, np.float16, np.float32, np.float64)):
+        return float(obj)
+    elif isinstance(obj, np.ndarray):
+        return obj.tolist()
+    elif isinstance(obj, dict):
+        return {key: convert_numpy_types(value) for key, value in obj.items()}
+    elif isinstance(obj, (list, tuple)):
+        return [convert_numpy_types(item) for item in obj]
+    else:
+        return obj
+
+@app.post("/calibration/calibrate")
+async def calibrate_region(request: Dict[str, Any]):
+    """
+    Calibrate with 4 corner points for region-based alignment
+    NOW accepts image in request body like region_calibration_server.py
+
+    Expected JSON:
+    {
+        "template_id": "master_template",
+        "camera_id": "default",
+        "points": [[x1, y1], [x2, y2], [x3, y3], [x4, y4]],
+        "image": "data:image/jpeg;base64,..."  (optional, if not provided will grab from camera)
+    }
+    """
+    if not ALIGNMENT_AVAILABLE or not calibration_detector:
+        raise HTTPException(status_code=503, detail="Alignment algorithm not available")
+
+    try:
+        template_id = request.get("template_id")
+        camera_id = request.get("camera_id") or DEFAULT_CAMERA_ID
+        points = request.get("points")
+        image_base64 = request.get("image")
+
+        if not template_id:
+            raise HTTPException(status_code=400, detail="template_id is required")
+        if not points or len(points) != 4:
+            raise HTTPException(status_code=400, detail="Exactly 4 calibration points required")
+
+        # Get frame - either from base64 image or from camera
+        if image_base64:
+            # Decode base64 image like region_calibration_server.py line 262
+            import base64
+            import io
+            from PIL import Image as PILImage
+
+            # Remove header if present
+            if ',' in image_base64:
+                image_base64 = image_base64.split(',')[1]
+
+            # Decode base64
+            img_data = base64.b64decode(image_base64)
+            nparr = np.frombuffer(img_data, np.uint8)
+            frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
+            if frame is None:
+                raise HTTPException(status_code=400, detail="Failed to decode base64 image")
+
+            logger.info("[CALIBRATION] Using image from request body (base64)")
+        else:
+            # Fallback: Get current camera frame
+            manager = camera_registry.get_manager(camera_id, create=False)
+            if not manager:
+                raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' not initialized")
+
+            frame = manager.grab_frame()
+            if frame is None:
+                raise HTTPException(status_code=404, detail="No camera frame available")
+
+            logger.info("[CALIBRATION] Using frame from camera manager")
+
+        # Convert points to numpy array
+        points_array = np.array(points, dtype=np.float32)
+
+        logger.info("========================================")
+        logger.info(f"[CALIBRATION] Received calibration request")
+        logger.info(f"[CALIBRATION] Frame dimensions: {frame.shape}")
+        logger.info(f"[CALIBRATION] Points received: {points}")
+        logger.info(f"[CALIBRATION] Points array: {points_array}")
+        logger.info("========================================")
+
+        # Add calibration template
+        from datetime import datetime
+        success = calibration_detector.add_calibration_template(
+            template_id=template_id,
+            image=frame,
+            calibration_points=points_array,
+            metadata={
+                "created": datetime.now().isoformat(),
+                "image_size": frame.shape[:2],
+                "camera_id": camera_id
+            }
+        )
+
+        if not success:
+            raise HTTPException(status_code=500, detail="Failed to add calibration template")
+
+        # Get master quality metrics
+        template = calibration_detector.master_templates[template_id]
+        master_quality = template.metadata.get("master_quality", {})
+
+        logger.info(f"Region calibration successful: {template_id}")
+
+        return {
+            "success": True,
+            "template_id": template_id,
+            "master_quality": convert_numpy_types(master_quality),
+            "roi_size": template.metadata.get("roi_size", [0, 0]),
+            "message": "Calibration successful! Ready for alignment detection."
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Calibration failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/calibration/detect_alignment")
+async def detect_calibration_alignment(request: Dict[str, Any]):
+    """
+    Detect alignment using region calibration method
+    NOW accepts image in request body like region_calibration_server.py
+
+    Expected JSON:
+    {
+        "template_id": "master_template",
+        "camera_id": "default",
+        "image": "data:image/jpeg;base64,..."  (optional, if not provided will grab from camera)
+    }
+    """
+    if not ALIGNMENT_AVAILABLE or not calibration_detector:
+        raise HTTPException(status_code=503, detail="Alignment algorithm not available")
+
+    try:
+        template_id = request.get("template_id")
+        camera_id = request.get("camera_id") or DEFAULT_CAMERA_ID
+        image_base64 = request.get("image")
+
+        if not template_id:
+            raise HTTPException(status_code=400, detail="template_id is required")
+
+        if template_id not in calibration_detector.master_templates:
+            raise HTTPException(status_code=404, detail=f"Calibration template '{template_id}' not found. Please calibrate first.")
+
+        # Get frame - either from base64 image or from camera
+        if image_base64:
+            # Decode base64 image like region_calibration_server.py
+            import base64
+
+            # Remove header if present
+            if ',' in image_base64:
+                image_base64 = image_base64.split(',')[1]
+
+            # Decode base64
+            img_data = base64.b64decode(image_base64)
+            nparr = np.frombuffer(img_data, np.uint8)
+            frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
+            if frame is None:
+                raise HTTPException(status_code=400, detail="Failed to decode base64 image")
+
+            logger.info("[DETECTION] Using image from request body (base64)")
+        else:
+            # Fallback: Get current camera frame
+            manager = camera_registry.get_manager(camera_id, create=False)
+            if not manager:
+                raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' not initialized")
+
+            frame = manager.grab_frame()
+            if frame is None:
+                raise HTTPException(status_code=404, detail="No camera frame available")
+
+            logger.info("[DETECTION] Using frame from camera manager")
+
+        # Detect alignment using REGION_CALIBRATION method
+        result = calibration_detector.detect_alignment(
+            image=frame,
+            template_id=template_id,
+            method=AlignmentMethod.REGION_CALIBRATION
+        )
+
+        if result is None:
+            raise HTTPException(status_code=400, detail="Alignment detection failed. Ensure the object is visible.")
+
+        # Get calibration points for visualization
+        template = calibration_detector.master_templates[template_id]
+        calibration_points = template.metadata.get("calibration_points")
+
+        # Calculate calibration center
+        calibration_center = None
+        current_center = None
+        if calibration_points is not None:
+            points = np.array(calibration_points)
+            center_x = float(np.mean(points[:, 0]))
+            center_y = float(np.mean(points[:, 1]))
+            calibration_center = {"x": center_x, "y": center_y}
+
+            # Current object center (calibration center + offset)
+            current_x = center_x + result.position_offset[0]
+            current_y = center_y + result.position_offset[1]
+            current_center = {"x": current_x, "y": current_y}
+
+        # Prepare response with all numpy types converted
+        response = {
+            "success": result.success,
+            "percent_match": result.percent_match,
+            "confidence": result.confidence,
+            "position_offset": {
+                "x": result.position_offset[0],
+                "y": result.position_offset[1]
+            },
+            "rotation_offset": result.rotation_offset,
+            "scale_factor": result.scale_factor,
+            "instructions": result.instructions,
+            "keypoints_matched": result.keypoints_matched,
+            "processing_time": result.processing_time,
+            "lighting_offset": result.lighting_offset or {},
+            "calibration_center": calibration_center,
+            "current_center": current_center
+        }
+
+        # Convert all numpy types recursively
+        response = convert_numpy_types(response)
+
+        logger.info(
+            f"Region alignment detected: match={result.percent_match:.1f}%, "
+            f"status={response.get('lighting_offset', {}).get('region_status', 'N/A')}"
+        )
+
+        return response
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Calibration alignment detection failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/calibration/reset")
+async def reset_calibration(request: Dict[str, Any]):
+    """
+    Reset calibration template
+
+    Expected JSON:
+    {
+        "template_id": "master_template"
+    }
+    """
+    if not ALIGNMENT_AVAILABLE or not calibration_detector:
+        raise HTTPException(status_code=503, detail="Alignment algorithm not available")
+
+    try:
+        template_id = request.get("template_id")
+
+        if not template_id:
+            raise HTTPException(status_code=400, detail="template_id is required")
+
+        if template_id in calibration_detector.master_templates:
+            del calibration_detector.master_templates[template_id]
+            logger.info(f"Calibration reset for template: {template_id}")
+            return {"success": True, "message": f"Calibration for '{template_id}' reset successfully"}
+        else:
+            return {"success": True, "message": f"Template '{template_id}' not found (already reset)"}
+
+    except Exception as e:
+        logger.error(f"Reset calibration failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/calibration/status")
+async def get_calibration_status(template_id: Optional[str] = None):
+    """Get current calibration status"""
+    if not ALIGNMENT_AVAILABLE or not calibration_detector:
+        return {
+            "has_template": False,
+            "available": False,
+            "error": "Alignment algorithm not available"
+        }
+
+    if template_id:
+        has_template = template_id in calibration_detector.master_templates
+        template_info = None
+
+        if has_template:
+            template = calibration_detector.master_templates[template_id]
+            calibration_points = template.metadata.get("calibration_points")
+            template_info = {
+                "template_id": template_id,
+                "points_count": len(calibration_points) if calibration_points is not None else 0,
+                "metadata": convert_numpy_types(template.metadata)
+            }
+
+        return {
+            "has_template": has_template,
+            "template_id": template_id,
+            "template_info": template_info,
+            "available": True
+        }
+    else:
+        # Return all calibration templates
+        templates = list(calibration_detector.master_templates.keys())
+        return {
+            "has_template": len(templates) > 0,
+            "available": True,
+            "templates": templates
         }
 
 @app.on_event("shutdown")

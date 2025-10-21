@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
 import { Camera, Play, RotateCcw, ArrowRight, ArrowUp, Move3D, Navigation, Home } from 'lucide-react'
 import AlignmentGameOverlay from './AlignmentGameOverlay'
 import { useNavigate } from 'react-router-dom'

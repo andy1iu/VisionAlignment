@@ -32,7 +32,8 @@
       "Read(//var/folders/bt/xgf48t4j0x5ftwc5z5zqqzch0000gn/T/TemporaryItems/NSIRD_screencaptureui_onJ8pA/**)",
       "Read(//var/folders/bt/xgf48t4j0x5ftwc5z5zqqzch0000gn/T/TemporaryItems/NSIRD_screencaptureui_Jw0Jcz/**)",
       "Read(//var/folders/bt/xgf48t4j0x5ftwc5z5zqqzch0000gn/T/TemporaryItems/NSIRD_screencaptureui_Pg0Ahj/**)",
-      "Read(//var/folders/bt/xgf48t4j0x5ftwc5z5zqqzch0000gn/T/TemporaryItems/NSIRD_screencaptureui_uzJ1J5/**)"
+      "Read(//var/folders/bt/xgf48t4j0x5ftwc5z5zqqzch0000gn/T/TemporaryItems/NSIRD_screencaptureui_uzJ1J5/**)",
+      "Bash(find:*)"
     ],
     "deny": [],
     "ask": []

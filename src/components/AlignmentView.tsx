@@ -1,12 +1,7 @@
 import React from 'react'
 import TopBar from './TopBar'
 import CameraPanel from './CameraPanel'
-import GuidancePanel from './GuidancePanel'
-import AuditTrail, { AuditEntry } from './AuditTrail'
-import AlertSystem, { Alert } from './AlertSystem'
 import SMSSettings from './SMSSettings'
-import AlignmentControls from './AlignmentControls'
-import { AlignmentDebugEntry } from '../services/alignmentService'
 
 interface AlignmentData {
   percentMatch: number
@@ -23,62 +18,30 @@ interface AlignmentData {
 interface AlignmentViewProps {
   alignmentData: AlignmentData
   isLiveView: boolean
-  auditEntries: AuditEntry[]
-  alerts: Alert[]
   showSMSSettings: boolean
   showHeader?: boolean
   onToggleView: () => void
-  onClearAuditHistory: () => void
-  onExportAuditHistory: () => void
-  onAcknowledgeAlert: (alertId: string) => void
-  onDismissAlert: (alertId: string) => void
-  onSendNotification: (alert: Alert) => void
-  onToggleSound: () => void
-  onOpenSMSSettings: () => void
   onCloseSMSSettings: () => void
   onOpenDashboard: () => void
   onBackToGrid?: () => void
   cameraId?: string
   cameraStreamUrl?: string
-  alignmentLogs?: AlignmentDebugEntry[]
-  // Real alignment props
-  useRealAlignment?: boolean
-  availableTemplates?: string[]
   selectedTemplate?: string
-  onStartRealAlignment?: () => void
-  onStopRealAlignment?: () => void
-  onTemplateChange?: (templateId: string) => void
   onTemplateCaptured?: (templateId: string) => void
 }
 
 const AlignmentView: React.FC<AlignmentViewProps> = ({
   alignmentData,
   isLiveView,
-  auditEntries,
-  alerts,
   showSMSSettings,
   showHeader = true,
   onToggleView,
-  onClearAuditHistory,
-  onExportAuditHistory,
-  onAcknowledgeAlert,
-  onDismissAlert,
-  onSendNotification,
-  onToggleSound,
-  onOpenSMSSettings,
   onCloseSMSSettings,
   onOpenDashboard,
   onBackToGrid,
   cameraId = 'default',
   cameraStreamUrl,
-  alignmentLogs = [],
-  // Real alignment props
-  useRealAlignment,
-  availableTemplates,
   selectedTemplate,
-  onStartRealAlignment,
-  onStopRealAlignment,
-  onTemplateChange,
   onTemplateCaptured
 }) => {
   const getMatchStatus = (percent: number) => {

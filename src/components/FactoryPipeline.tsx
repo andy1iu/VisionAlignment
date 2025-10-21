@@ -7,6 +7,7 @@ import {
 import AlignmentView from './AlignmentView';
 import { STREAM_URLS } from '../config/streamUrls';
 import { alignmentService, AlignmentData } from '../services/alignmentService';
+import { baslerCameraService } from '../services/cameraService';
 import './FactoryPipeline.css';
 
 // --- Reusable Sparkline Chart Component ---
@@ -368,32 +369,24 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
     return node;
   }, [nodes, selectedNodeId]);
 
-  const captureTemplate = useCallback(async (templateId: string) => {
+  const captureTemplate = useCallback(async (templateId: string, cameraId: string = 'default') => {
     setIsCapturingTemplate(true);
     try {
-      // Get current camera frame from the backend
-      const response = await fetch('http://localhost:8000/camera/frame');
-      if (!response.ok) {
-        throw new Error('Failed to get camera frame');
+      const frameBase64 = await baslerCameraService.captureFrameBase64(cameraId);
+      if (!frameBase64) {
+        throw new Error('No camera frame available to capture template');
       }
-      
-      const frameData = await response.json();
-      const imageData = frameData.frame; // Base64 encoded image
-      
-      // Send template to backend
-      const success = await alignmentService.addTemplate(templateId, imageData, {
+
+      alignmentService.storeTemplateSnapshot(templateId, frameBase64, {
         description: `Template for ${templateId}`,
-        created_at: new Date().toISOString()
+        created_at: new Date().toISOString(),
+        source: 'factory_pipeline'
       });
-      
-      if (success) {
-        console.log(`Template ${templateId} captured and saved successfully`);
-        // Reload templates
-        const templates = await alignmentService.getTemplates();
-        setAvailableTemplates(templates);
-      } else {
-        console.error(`Failed to save template ${templateId}`);
-      }
+
+      console.log(`Template ${templateId} stored locally for review`);
+
+      const templates = await alignmentService.getTemplates();
+      setAvailableTemplates(templates);
     } catch (error) {
       console.error('Failed to capture template:', error);
     } finally {
@@ -412,7 +405,7 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
         // Start detection for the selected camera station
         try {
           console.log(`Switching to camera station: ${nodeId} with template: ${node.templateId}`);
-          await alignmentService.startContinuousDetection(node.templateId, 'hybrid', 2000);
+          await alignmentService.startContinuousDetection(node.templateId, 'region_calibration', 2000, node.cameraId || 'default');
         } catch (error) {
           console.error(`Failed to start alignment detection for ${node.id}:`, error);
         }
@@ -420,7 +413,7 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
         console.warn(`Template ${node.templateId} not available in backend for camera station ${nodeId}`);
         // Offer to capture template
         if (confirm(`Template ${node.templateId} not found. Would you like to capture it from the current camera frame?`)) {
-          await captureTemplate(node.templateId);
+          await captureTemplate(node.templateId, node.cameraId || 'default');
         }
       }
     }
@@ -656,7 +649,7 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
                 onClick={() => {
                   const templateId = prompt('Enter template ID:');
                   if (templateId) {
-                    captureTemplate(templateId);
+                    captureTemplate(templateId, selectedNode?.cameraId || 'default');
                   }
                 }}
                 disabled={isCapturingTemplate}
@@ -712,43 +705,15 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
                   instructions: { moveRight: 0, moveUp: 0, rotateCCW: 0, moveCloser: 0 }
                 }}
                 isLiveView={true}
-                auditEntries={[]}
-                alerts={[]}
                 showSMSSettings={false}
                 showHeader={false}
                 onToggleView={() => {}}
-                onClearAuditHistory={() => {}}
-                onExportAuditHistory={() => {}}
-                onAcknowledgeAlert={() => {}}
-                onDismissAlert={() => {}}
-                onSendNotification={() => {}}
-                onToggleSound={() => {}}
-                onOpenSMSSettings={() => {}}
                 onCloseSMSSettings={() => {}}
                 onOpenDashboard={() => {}}
                 onBackToGrid={handleCloseOverlay}
                 cameraId={selectedNode.cameraId ?? selectedNode.id}
                 cameraStreamUrl={selectedNode.streamUrl}
-                useRealAlignment={true}
-                availableTemplates={availableTemplates}
                 selectedTemplate={selectedNode.templateId || undefined}
-                onStartRealAlignment={() => {
-                  if (selectedNode.templateId) {
-                    alignmentService.startContinuousDetection(selectedNode.templateId, 'hybrid', 1000);
-                  }
-                }}
-                onStopRealAlignment={() => {
-                  alignmentService.stopContinuousDetection();
-                }}
-                onTemplateChange={(templateId) => {
-                  setNodes(currentNodes =>
-                    currentNodes.map(node =>
-                      node.id === selectedNodeId
-                        ? { ...node, templateId }
-                        : node
-                    )
-                  );
-                }}
                 onTemplateCaptured={(templateId) => {
                   console.log(`Template ${templateId} captured successfully`);
                   // Reload templates to update the list

@@ -1,228 +1,231 @@
-/**
- * Alignment Service
- * Handles communication with the backend alignment API
- */
+import { calibrationService, RegionAlignmentResult } from './calibrationService'
+import { baslerCameraService } from './cameraService'
 
 export interface AlignmentMethod {
-  id: string;
-  name: string;
-  description: string;
-  parameters: Record<string, any>;
+  id: string
+  name: string
+  description: string
+  parameters: Record<string, any>
+}
+
+export interface BoundingBox {
+  x: number
+  y: number
+  width: number
+  height: number
+  center_x: number
+  center_y: number
+  angle: number
+  confidence?: number
 }
 
 export interface AlignmentResult {
-  success: boolean;
-  percent_match: number;
-  confidence: number;
-  method_used: string;
-  position_offset: [number, number];
-  rotation_offset: number;
-  scale_factor: number;
-  instructions: Record<string, number>;
-  keypoints_matched: number;
-  processing_time: number;
-  timestamp: string;
-  error?: string;
+  success: boolean
+  percent_match: number
+  confidence: number
+  method_used: string
+  position_offset: [number, number]
+  rotation_offset: number
+  scale_factor: number
+  instructions: Record<string, number>
+  keypoints_matched: number
+  processing_time: number
+  timestamp: string
+  error?: string
+  calibration_center?: { x: number; y: number }
+  current_center?: { x: number; y: number }
+  lighting_offset?: RegionAlignmentResult['lighting_offset']
+  raw_region_result?: RegionAlignmentResult
 }
 
 export interface AlignmentDebugEntry {
-  level: 'info' | 'warning' | 'error';
-  message: string;
-  timestamp: string;
+  level: 'info' | 'warning' | 'error'
+  message: string
+  timestamp: string
 }
 
 export interface AlignmentInstructions {
-  moveRight: number;
-  moveUp: number;
-  rotateCCW: number;
-  moveCloser: number;
+  moveRight: number
+  moveUp: number
+  rotateCCW: number
+  moveCloser: number
 }
 
 export interface AlignmentData {
-  percentMatch: number;
-  masterId: string;
-  timestamp: string;
-  instructions: AlignmentInstructions;
+  percentMatch: number
+  masterId: string
+  timestamp: string
+  instructions: AlignmentInstructions
+  regionStatus?: string
+  qualityMetrics?: {
+    brightness: number
+    contrast: number
+    clipping: number
+    saturation: number
+  }
 }
 
-class AlignmentService {
-  private baseUrl: string;
-  private currentTemplateId: string | null = null;
-  private currentMethod: string = 'template';
-  private isDetecting: boolean = false;
-  private detectionInterval: number | null = null;
-  public onAlignmentResult: ((result: AlignmentResult) => void) | null = null;
-  private debugListeners = new Set<(entry: AlignmentDebugEntry) => void>();
+type AlignmentListener = (entry: AlignmentDebugEntry) => void
+type AlignmentCallback = (result: AlignmentResult) => void
 
-  constructor() {
-    this.baseUrl = (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000';
-  }
+class AlignmentService {
+  private currentTemplateId: string | null = null
+  private currentMethod: string = 'region_calibration'
+  private currentCameraId: string = 'default'
+  private isDetecting = false
+  private detectionInterval: number | null = null
+  public onAlignmentResult: AlignmentCallback | null = null
+  private debugListeners = new Set<AlignmentListener>()
+  private templateSnapshots = new Map<string, { image_data: string; metadata: Record<string, any>; created_at: string }>()
 
   private emitDebug(level: 'info' | 'warning' | 'error', message: string) {
     const entry: AlignmentDebugEntry = {
       level,
       message,
       timestamp: new Date().toISOString()
-    };
+    }
 
     switch (level) {
       case 'info':
-        console.info(`[alignment] ${message}`);
-        break;
+        console.info(`[alignment] ${message}`)
+        break
       case 'warning':
-        console.warn(`[alignment] ${message}`);
-        break;
+        console.warn(`[alignment] ${message}`)
+        break
       default:
-        console.error(`[alignment] ${message}`);
+        console.error(`[alignment] ${message}`)
     }
 
-    this.debugListeners.forEach(listener => listener(entry));
+    this.debugListeners.forEach(listener => listener(entry))
   }
 
-  subscribeDebug(listener: (entry: AlignmentDebugEntry) => void): () => void {
-    this.debugListeners.add(listener);
+  subscribeDebug(listener: AlignmentListener): () => void {
+    this.debugListeners.add(listener)
     return () => {
-      this.debugListeners.delete(listener);
-    };
-  }
-
-  /**
-   * Get available alignment detection methods
-   */
-  async getAlignmentMethods(): Promise<AlignmentMethod[]> {
-    try {
-      const response = await fetch(`${this.baseUrl}/alignment/methods`);
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      return await response.json();
-    } catch (error) {
-      console.error('Failed to fetch alignment methods:', error);
-      return [];
+      this.debugListeners.delete(listener)
     }
   }
 
-  /**
-   * Get available templates
-   */
+  async getAlignmentMethods(): Promise<AlignmentMethod[]> {
+    return [
+      {
+        id: 'region_calibration',
+        name: 'Region Calibration',
+        description: 'Alignment detection based on calibrated region matching',
+        parameters: {}
+      }
+    ]
+  }
+
   async getTemplates(): Promise<string[]> {
     try {
-      const response = await fetch(`${this.baseUrl}/alignment/templates`);
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+      const status = await calibrationService.getStatus()
+      if (status?.has_template && status.template_id) {
+        if (!this.currentTemplateId) {
+          this.currentTemplateId = status.template_id
+        }
+        return [status.template_id]
       }
-      return await response.json();
+      return []
     } catch (error) {
-      console.error('Failed to fetch templates:', error);
-      return [];
+      console.error('Failed to fetch templates from calibration status:', error)
+      return []
     }
   }
 
-  /**
-   * Get a specific template
-   */
   async getTemplate(templateId: string): Promise<{ template_id: string; image_data: string; metadata: any; created_at: string } | null> {
+    const cached = this.templateSnapshots.get(templateId)
+    if (cached) {
+      return {
+        template_id: templateId,
+        image_data: cached.image_data,
+        metadata: cached.metadata,
+        created_at: cached.created_at
+      }
+    }
+    return null
+  }
+
+  storeTemplateSnapshot(templateId: string, imageData: string, metadata: Record<string, any> = {}) {
+    this.templateSnapshots.set(templateId, {
+      image_data: imageData,
+      metadata,
+      created_at: new Date().toISOString()
+    })
+  }
+
+  async addTemplate(templateId: string, imageData: string, metadata?: Record<string, any>): Promise<boolean> {
+    // The region calibration backend owns template creation. We simply cache the snapshot locally.
+    this.emitDebug('info', `Storing template snapshot locally for ${templateId}`)
+    this.storeTemplateSnapshot(templateId, `data:image/jpeg;base64,${imageData}`, metadata)
+    return true
+  }
+
+  private mapRegionResult(result: RegionAlignmentResult, method: string): AlignmentResult {
+    const timestamp = new Date().toISOString()
+    const positionOffset: [number, number] = [
+      result.position_offset?.x ?? 0,
+      result.position_offset?.y ?? 0
+    ]
+
+    return {
+      success: result.success,
+      percent_match: result.percent_match ?? 0,
+      confidence: result.confidence ?? 0,
+      method_used: method,
+      position_offset: positionOffset,
+      rotation_offset: result.rotation_offset ?? 0,
+      scale_factor: result.scale_factor ?? 1,
+      instructions: result.instructions ?? {},
+      keypoints_matched: result.keypoints_matched ?? 0,
+      processing_time: result.processing_time ?? 0,
+      timestamp,
+      calibration_center: result.calibration_center,
+      current_center: result.current_center,
+      lighting_offset: result.lighting_offset,
+      raw_region_result: result
+    }
+  }
+
+  private async captureFrame(cameraId: string): Promise<string | null> {
+    const live = baslerCameraService.getLatestLiveFrame(cameraId)
+    if (live) {
+      return live
+    }
+    return baslerCameraService.captureFrameBase64(cameraId)
+  }
+
+  async detectAlignment(
+    templateId: string,
+    method: string = 'region_calibration',
+    cameraId: string = 'default'
+  ): Promise<AlignmentResult> {
     try {
-      const response = await fetch(`${this.baseUrl}/alignment/template/${templateId}`);
-      if (!response.ok) {
-        if (response.status === 404) {
-          return null; // Template not found
+      const frameBase64 = await this.captureFrame(cameraId)
+      if (!frameBase64) {
+        this.emitDebug('warning', 'No camera frame available for alignment detection')
+        return {
+          success: false,
+          percent_match: 0,
+          confidence: 0,
+          method_used: method,
+          position_offset: [0, 0],
+          rotation_offset: 0,
+          scale_factor: 1,
+          instructions: {},
+          keypoints_matched: 0,
+          processing_time: 0,
+          timestamp: new Date().toISOString(),
+          error: 'No camera frame available'
         }
-        throw new Error(`HTTP error! status: ${response.status}`);
       }
-      return await response.json();
+
+      const regionResult = await calibrationService.detectAlignment(templateId, cameraId, frameBase64)
+      const mapped = this.mapRegionResult(regionResult, method)
+      return mapped
     } catch (error) {
-      console.error(`Failed to fetch template ${templateId}:`, error);
-      return null;
-    }
-  }
-
-  /**
-   * Start continuous alignment detection
-   */
-  async startContinuousDetection(templateId: string, method: string = 'template', intervalMs: number = 1000): Promise<boolean> {
-    try {
-      if (this.isDetecting) {
-        this.stopContinuousDetection();
-      }
-
-      this.currentTemplateId = templateId;
-      this.currentMethod = method;
-      this.isDetecting = true;
-      this.emitDebug('info', `Starting continuous alignment detection: template=${templateId}, method=${method}, interval=${intervalMs}ms`);
-
-      // Start detection loop
-      this.detectionInterval = window.setInterval(async () => {
-        try {
-          this.emitDebug('info', `Requesting alignment detection for template ${templateId}`);
-          const result = await this.detectAlignment(templateId, method);
-          if (result.success) {
-            this.emitDebug('info', `Alignment result: ${(result.percent_match ?? 0).toFixed(2)}% match using ${result.method_used}`);
-          } else {
-            this.emitDebug('warning', `Alignment detection failed for ${templateId}: ${result.error || 'Unknown error'}`);
-          }
-          if (this.onAlignmentResult) {
-            this.onAlignmentResult(result);
-          }
-        } catch (error) {
-          console.error('Detection error:', error);
-          this.emitDebug('error', `Detection loop error: ${error instanceof Error ? error.message : 'Unknown error'}`);
-        }
-      }, intervalMs);
-
-      return true;
-    } catch (error) {
-      console.error('Failed to start continuous detection:', error);
-      this.emitDebug('error', `Failed to start continuous detection: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      return false;
-    }
-  }
-
-  /**
-   * Stop continuous alignment detection
-   */
-  stopContinuousDetection(): void {
-    if (this.detectionInterval) {
-      clearInterval(this.detectionInterval);
-      this.detectionInterval = null;
-    }
-    this.isDetecting = false;
-    this.emitDebug('info', 'Stopped continuous alignment detection');
-  }
-
-  /**
-   * Perform single alignment detection
-   */
-  async detectAlignment(templateId: string, method: string = 'template', cameraId?: string): Promise<AlignmentResult> {
-    try {
-      this.emitDebug('info', `Invoking alignment detect API: template=${templateId}, method=${method}, camera=${cameraId || 'default'}`);
-      const response = await fetch(`${this.baseUrl}/alignment/detect`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          template_id: templateId,
-          method: method,
-          camera_id: cameraId
-        })
-      });
-
-      if (!response.ok) {
-        this.emitDebug('error', `Alignment API responded with status ${response.status}`);
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const result = await response.json();
-      if (result?.success) {
-        this.emitDebug('info', `Alignment detection succeeded: ${(result.percent_match ?? 0).toFixed(2)}% match`);
-      } else {
-        this.emitDebug('warning', `Alignment detection returned failure for ${templateId}`);
-      }
-      return result;
-    } catch (error) {
-      console.error('Alignment detection failed:', error);
-      this.emitDebug('error', `Alignment detection request failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.error('Alignment detection failed:', error)
+      this.emitDebug('error', `Alignment detection request failed: ${error instanceof Error ? error.message : 'Unknown error'}`)
       return {
         success: false,
         percent_match: 0,
@@ -230,140 +233,124 @@ class AlignmentService {
         method_used: method,
         position_offset: [0, 0],
         rotation_offset: 0,
-        scale_factor: 1.0,
+        scale_factor: 1,
         instructions: {},
         keypoints_matched: 0,
         processing_time: 0,
         timestamp: new Date().toISOString(),
         error: error instanceof Error ? error.message : 'Unknown error'
-      };
-    }
-  }
-
-  /**
-   * Add a new template
-   */
-  async addTemplate(templateId: string, imageData: string, metadata?: Record<string, any>): Promise<boolean> {
-    try {
-      this.emitDebug('info', `Uploading alignment template ${templateId}`);
-      const response = await fetch(`${this.baseUrl}/alignment/template`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          template_id: templateId,
-          image_data: imageData,
-          metadata: metadata || {}
-        })
-      });
-
-      if (response.ok) {
-        this.emitDebug('info', `Template ${templateId} saved successfully`);
-        return true;
       }
-
-      this.emitDebug('error', `Template upload failed with status ${response.status}`);
-      return false;
-    } catch (error) {
-      console.error('Failed to add template:', error);
-      this.emitDebug('error', `Failed to add template ${templateId}: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      return false;
     }
   }
 
-  /**
-   * Create a template from current camera frame
-   */
-  async createTemplateFromCurrentFrame(_templateId: string, _metadata?: Record<string, any>): Promise<boolean> {
-    try {
-      // This would capture the current frame and create a template
-      // For now, we'll return false as this needs camera integration
-      console.warn('createTemplateFromCurrentFrame not yet implemented - needs camera integration');
-      return false;
-    } catch (error) {
-      console.error('Failed to create template from current frame:', error);
-      return false;
+  async startContinuousDetection(
+    templateId: string,
+    method: string = 'region_calibration',
+    intervalMs: number = 1000,
+    cameraId: string = 'default'
+  ): Promise<boolean> {
+    if (this.isDetecting) {
+      this.stopContinuousDetection()
     }
+
+    this.currentTemplateId = templateId
+    this.currentMethod = method
+    this.currentCameraId = cameraId
+    this.isDetecting = true
+
+    this.emitDebug('info', `Starting continuous detection: template=${templateId}, method=${method}, camera=${cameraId}, interval=${intervalMs}ms`)
+
+    const detectOnce = async () => {
+      if (!this.currentTemplateId) {
+        return
+      }
+      const result = await this.detectAlignment(this.currentTemplateId, this.currentMethod, this.currentCameraId)
+      if (this.onAlignmentResult) {
+        this.onAlignmentResult(result)
+      }
+    }
+
+    await detectOnce()
+    this.detectionInterval = window.setInterval(detectOnce, intervalMs)
+    return true
   }
 
-  /**
-   * Convert backend alignment result to UI format
-   */
+  stopContinuousDetection(): void {
+    if (this.detectionInterval) {
+      clearInterval(this.detectionInterval)
+      this.detectionInterval = null
+    }
+    this.isDetecting = false
+    this.emitDebug('info', 'Stopped continuous alignment detection')
+  }
+
   convertToUIFormat(result: AlignmentResult): AlignmentData {
-    const timestamp = (() => {
-      if (!result.timestamp) return new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      const numeric = Number(result.timestamp)
-      if (!Number.isNaN(numeric) && numeric > 1_000_000) {
-        return new Date(numeric * 1000).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      }
-      const parsed = new Date(result.timestamp)
-      if (!Number.isNaN(parsed.getTime())) {
-        return parsed.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      }
-      return new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
-    })()
+    const timestamp = new Date(result.timestamp ?? Date.now()).toLocaleTimeString('en-US', {
+      hour12: false,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    })
 
-    const instructionSource = result.instructions || {}
-    const sanitize = (value: unknown, precision = 2) => {
-      const numeric = typeof value === 'number' && Number.isFinite(value)
-        ? value
-        : parseFloat(String(value ?? '0'))
-      if (!Number.isFinite(numeric)) {
+    const sanitize = (value: number | undefined, precision = 2) => {
+      if (value === undefined || !Number.isFinite(value)) {
         return 0
       }
-      return parseFloat(numeric.toFixed(precision))
+      return parseFloat(value.toFixed(precision))
     }
 
+    const instructionSource = result.instructions || {}
     const moveRight = sanitize(instructionSource.moveRight ?? result.position_offset?.[0])
     const moveUp = sanitize(instructionSource.moveUp ?? -(result.position_offset?.[1] ?? 0))
     const rotate = sanitize(instructionSource.rotateCCW ?? result.rotation_offset)
-    const moveCloser = sanitize(instructionSource.moveCloser ?? (result.scale_factor ? (1 - result.scale_factor) * 100 : 0))
+    const moveCloser = sanitize(
+      instructionSource.moveCloser ??
+      (Number.isFinite(result.scale_factor) ? (1 - result.scale_factor) * 100 : 0)
+    )
+
+    const regionStatus = result.lighting_offset?.region_status
+    const qualityMetrics = result.lighting_offset
+      ? {
+          brightness: sanitize(result.lighting_offset.brightness),
+          contrast: sanitize(result.lighting_offset.contrast),
+          clipping: sanitize(result.lighting_offset.clipping),
+          saturation: sanitize(result.lighting_offset.saturation)
+        }
+      : undefined
 
     return {
       percentMatch: result.percent_match,
-      masterId: this.currentTemplateId || 'Unknown',
+      masterId: this.currentTemplateId || 'Region Calibration',
       timestamp,
       instructions: {
         moveRight,
         moveUp,
         rotateCCW: rotate,
         moveCloser
-      }
-    };
+      },
+      regionStatus,
+      qualityMetrics
+    }
   }
 
-  /**
-   * Get alignment status based on percentage match
-   */
   getAlignmentStatus(percentMatch: number): string {
-    if (percentMatch >= 90) return 'EXCELLENT';
-    if (percentMatch >= 70) return 'GOOD';
-    if (percentMatch >= 50) return 'FAIR';
-    return 'POOR';
+    if (percentMatch >= 90) return 'EXCELLENT'
+    if (percentMatch >= 70) return 'GOOD'
+    if (percentMatch >= 50) return 'FAIR'
+    return 'POOR'
   }
 
-  /**
-   * Check if currently detecting
-   */
   isCurrentlyDetecting(): boolean {
-    return this.isDetecting;
+    return this.isDetecting
   }
 
-  /**
-   * Get current template ID
-   */
   getCurrentTemplateId(): string | null {
-    return this.currentTemplateId;
+    return this.currentTemplateId
   }
 
-  /**
-   * Get current method
-   */
   getCurrentMethod(): string {
-    return this.currentMethod;
+    return this.currentMethod
   }
 }
 
-// Export singleton instance
-export const alignmentService = new AlignmentService();
+export const alignmentService = new AlignmentService()
