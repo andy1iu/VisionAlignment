@@ -151,6 +151,24 @@ class AdvancedAlignmentDetector:
                 "translation_max": 200.0,
                 "rotation_max": 45.0,
                 "move_closer_max": 100.0
+            },
+            "alignment_quality": {
+                # Thresholds for calculating percent_match in region calibration
+                # Using exponential decay for smooth, unbounded degradation
+                # Increased sigmas for gentler slopes (tolerates small perturbations better)
+                "position_sigma_pixels": 50.0,          # Position std dev (gentler: 95% at 11px, 90% at 16px)
+                "rotation_sigma_degrees": 10.0,         # Rotation std dev (gentler: 95% at 5°, 90% at 6.6°)
+                "scale_sigma": 0.06,                    # Scale std dev (gentler: 95% at 3%, 90% at 4%)
+                "lighting_sigma_percent": 30.0,         # Lighting deviation std dev (gentler: 95% at 15%, 90% at 20%)
+                "position_weight": 0.39,                # Weight for position quality
+                "rotation_weight": 0.39,                # Weight for rotation quality
+                "scale_weight": 0.10,                   # Weight for scale quality
+                "lighting_weight": 0.03,                # Weight for image quality metrics
+                "feature_weight": 0.05,                 # Weight for feature matching quality
+                "boundary_weight": 0.04,                # Weight for boundary quality
+                "success_threshold": 80.0,              # Minimum percent_match for success
+                "outside_threshold": 70.0,              # Below this, status becomes OUTSIDE
+                "use_exponential_decay": True           # Use exponential instead of linear
             }
         }
 
@@ -1092,49 +1110,150 @@ class AdvancedAlignmentDetector:
             lighting_offset = self._calculate_lighting_offset(
                 master_quality, current_quality)
 
-            # Calculate match quality based on feature matches
+            # Calculate feature matching quality
             inliers = np.sum(mask) if mask is not None else len(good_matches)
             match_ratio = inliers / len(good_matches)
-            percent_match = min(100.0, match_ratio * 100.0)
-
-            # Determine if region is "inside" or "outside"
-            # Check if all corners are within image bounds with some margin
+            
+            # Get alignment quality config
+            quality_config = self.config.get("alignment_quality", {})
+            use_exponential = quality_config.get("use_exponential_decay", True)
+            pos_weight = quality_config.get("position_weight", 0.39)
+            rot_weight = quality_config.get("rotation_weight", 0.39)
+            scale_weight = quality_config.get("scale_weight", 0.10)
+            lighting_weight = quality_config.get("lighting_weight", 0.03)
+            feature_weight = quality_config.get("feature_weight", 0.05)
+            boundary_weight = quality_config.get("boundary_weight", 0.04)
+            
+            # Calculate alignment quality based on actual misalignment
+            # Using Gaussian/exponential decay for smooth, unbounded degradation
+            
+            # Extract sigma values for both modes
+            pos_sigma = quality_config.get("position_sigma_pixels", 50.0)
+            rot_sigma = quality_config.get("rotation_sigma_degrees", 10.0)
+            scale_sigma = quality_config.get("scale_sigma", 0.06)
+            
+            # Calculate raw deviations
+            position_distance = np.sqrt(position_offset[0]**2 + position_offset[1]**2)
+            rotation_abs = abs(rotation_deg)
+            scale_deviation = abs(scale_factor - 1.0)
+            
+            if use_exponential:
+                # EXPONENTIAL DECAY - smooth degradation, never hard-capped
+                # Quality = exp(-(deviation/sigma)²)
+                # This ensures extreme misalignment ALWAYS matters more
+                # 100px is MUCH worse than 50px (not capped at 0)
+                
+                # Gaussian decay: quality drops smoothly but never hits absolute zero
+                position_quality = np.exp(-(position_distance / pos_sigma) ** 2)
+                rotation_quality = np.exp(-(rotation_abs / rot_sigma) ** 2)
+                scale_quality = np.exp(-(scale_deviation / scale_sigma) ** 2)
+                
+                # For logging
+                max_pos_dev = pos_sigma
+                max_rot_dev = rot_sigma
+                
+            else:
+                # LINEAR DECAY - legacy behavior with hard caps
+                # NOT recommended for ML use cases
+                max_pos_dev = pos_sigma * 2.5
+                max_rot_dev = rot_sigma * 3
+                max_scale_dev = scale_sigma * 3.3
+                
+                position_quality = max(0.0, 1.0 - min(1.0, position_distance / max_pos_dev))
+                rotation_quality = max(0.0, 1.0 - min(1.0, rotation_abs / max_rot_dev))
+                scale_quality = max(0.0, 1.0 - min(1.0, scale_deviation / max_scale_dev))
+            
+            # 4. Image quality / lighting quality
+            # Combine brightness, contrast, saturation deviations into single quality metric
+            if use_exponential:
+                lighting_sigma = quality_config.get("lighting_sigma_percent", 30.0)
+                
+                # Get percentage deviations from master
+                brightness_dev = abs(lighting_offset.get("brightness", 0))
+                contrast_dev = abs(lighting_offset.get("contrast", 0))
+                saturation_dev = abs(lighting_offset.get("saturation", 0))
+                
+                # Average the absolute percentage deviations
+                avg_lighting_dev = (brightness_dev + contrast_dev + saturation_dev) / 3.0
+                
+                # Exponential decay based on average deviation
+                lighting_quality = np.exp(-(avg_lighting_dev / lighting_sigma) ** 2)
+            else:
+                # Linear decay for legacy mode
+                max_lighting_dev = quality_config.get("lighting_sigma_percent", 30.0) * 2.5
+                brightness_dev = abs(lighting_offset.get("brightness", 0))
+                contrast_dev = abs(lighting_offset.get("contrast", 0))
+                saturation_dev = abs(lighting_offset.get("saturation", 0))
+                avg_lighting_dev = (brightness_dev + contrast_dev + saturation_dev) / 3.0
+                lighting_quality = max(0.0, 1.0 - min(1.0, avg_lighting_dev / max_lighting_dev))
+            
+            # 5. Feature matching quality
+            feature_quality = match_ratio
+            
+            # 6. Boundary quality - check geometric boundaries
+            # This is just for the quality calculation, not the status
             img_h, img_w = gray_image.shape[:2]
             margin = 20  # pixels
-            inside = (
+            geometrically_inside = (
                 np.all(current_corners[:, 0] >= margin) and
                 np.all(current_corners[:, 0] < img_w - margin) and
                 np.all(current_corners[:, 1] >= margin) and
                 np.all(current_corners[:, 1] < img_h - margin)
             )
+            boundary_quality = 1.0 if geometrically_inside else 0.5
 
-            # Calculate quality score based on lighting metrics
-            brightness_quality = max(
+            # Combined alignment quality (weighted average)
+            # Weights: position(39%) + rotation(39%) + scale(10%) + lighting(3%) + feature(5%) + boundary(4%) = 100%
+            alignment_quality = (
+                position_quality * pos_weight +
+                rotation_quality * rot_weight +
+                scale_quality * scale_weight +
+                lighting_quality * lighting_weight +
+                feature_quality * feature_weight +
+                boundary_quality * boundary_weight
+            )
+            
+            # Final percent match is alignment quality as percentage
+            percent_match = alignment_quality * 100.0
+            
+            # Determine status based on percent_match threshold (not geometric position)
+            outside_threshold = quality_config.get("outside_threshold", 70.0)
+            inside = percent_match >= outside_threshold
+            
+            # Overall quality assessment (for confidence score)
+            # Separate calculation for backward compatibility
+            brightness_quality_compat = max(
                 0, 1.0 - abs(lighting_offset.get("brightness", 0)) / 100.0)
-            contrast_quality = max(
+            contrast_quality_compat = max(
                 0, 1.0 - abs(lighting_offset.get("contrast", 0)) / 100.0)
-
-            # Overall quality assessment
-            quality_score = (brightness_quality + contrast_quality) / 2.0
+            lighting_quality_compat = (brightness_quality_compat + contrast_quality_compat) / 2.0
+            quality_score = (alignment_quality + lighting_quality_compat) / 2.0
 
             # Add region status to lighting offset
             lighting_offset["region_status"] = "INSIDE" if inside else "OUTSIDE"
             lighting_offset["quality_score"] = quality_score
-
+            
+            decay_type = "exponential" if use_exponential else "linear"
             logger.info(
-                f"Region calibration: pos=({position_offset[0]:.1f}, {position_offset[1]:.1f}), "
+                f"Region calibration alignment ({decay_type} decay): "
+                f"pos=({position_offset[0]:.1f}, {position_offset[1]:.1f})px [dist={position_distance:.1f}px], "
                 f"rot={rotation_deg:.1f}°, scale={scale_factor:.3f}, "
-                f"status={lighting_offset['region_status']}, quality={quality_score:.2f}"
+                f"lighting_dev={avg_lighting_dev:.1f}%, status={lighting_offset['region_status']}"
             )
             logger.info(
-                f"Center positions: calibrated=({calibration_center[0]:.1f}, {calibration_center[1]:.1f}), "
-                f"current=({current_center[0]:.1f}, {current_center[1]:.1f})"
+                f"Quality breakdown: "
+                f"pos={position_quality:.4f} (σ={pos_sigma if use_exponential else max_pos_dev:.1f}), "
+                f"rot={rotation_quality:.4f} (σ={rot_sigma if use_exponential else max_rot_dev:.1f}), "
+                f"scale={scale_quality:.4f}, lighting={lighting_quality:.4f} (dev={avg_lighting_dev:.1f}%), "
+                f"features={feature_quality:.4f}, boundary={boundary_quality:.2f} → match={percent_match:.1f}%"
             )
 
+            success_threshold = quality_config.get("success_threshold", 70.0)
+            
             return AlignmentResult(
-                success=match_ratio >= 0.3,
+                success=percent_match >= success_threshold,
                 percent_match=percent_match,
-                confidence=match_ratio * quality_score,
+                confidence=alignment_quality,
                 method_used="region_calibration",
                 position_offset=position_offset,
                 rotation_offset=rotation_deg,

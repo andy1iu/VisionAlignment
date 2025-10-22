@@ -95,8 +95,10 @@ class CalibrationService {
     rotateCCW: number
     moveCloser: number
   }> = new Map()
+  private smoothedPercentMatch: Map<string, number> = new Map()
   private smoothingAlpha: number = 0.3 // EMA smoothing factor for lighting metrics
   private alignmentSmoothingAlpha: number = 0.4 // EMA smoothing factor for alignment instructions (more responsive)
+  private percentMatchSmoothingAlpha: number = 0.35 // EMA smoothing factor for percent_match (moderate smoothing)
 
   constructor() {
     const envUrl = (import.meta as any).env?.VITE_REGION_CALIBRATION_API_URL
@@ -185,6 +187,7 @@ class CalibrationService {
     if (!previous) {
       // First time seeing this template, store and return raw values
       this.smoothedAlignment.set(key, currentData)
+      this.smoothedPercentMatch.set(key, result.percent_match)
       return result
     }
 
@@ -204,9 +207,16 @@ class CalibrationService {
     // Store smoothed values for next iteration
     this.smoothedAlignment.set(key, smoothed)
 
+    // Smooth percent_match with its own alpha
+    const previousPercentMatch = this.smoothedPercentMatch.get(key) ?? result.percent_match
+    const percentMatchAlpha = this.percentMatchSmoothingAlpha
+    const smoothedPercentMatch = percentMatchAlpha * result.percent_match + (1 - percentMatchAlpha) * previousPercentMatch
+    this.smoothedPercentMatch.set(key, smoothedPercentMatch)
+
     // Update result with smoothed values
     return {
       ...result,
+      percent_match: smoothedPercentMatch,
       position_offset: {
         x: smoothed.position_x,
         y: smoothed.position_y
@@ -229,6 +239,7 @@ class CalibrationService {
   resetSmoothing(templateId: string): void {
     this.smoothedMetrics.delete(templateId)
     this.smoothedAlignment.delete(templateId)
+    this.smoothedPercentMatch.delete(templateId)
   }
 
   /**
