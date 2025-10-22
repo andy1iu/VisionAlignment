@@ -684,10 +684,9 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         // Refresh status
         await calibrationService.getStatus(templateId || 'default_template')
 
-        alert('Calibration completed successfully!')
+        console.log('[CALIBRATION] ✓ Calibration completed successfully!')
       } catch (error) {
         console.error('[CALIBRATION] ✗ Failed:', error)
-        alert('Calibration failed: ' + (error instanceof Error ? error.message : 'Unknown error'))
         setCalibrationPoints([])
 
         if (latestFrameBase64) {
@@ -708,18 +707,13 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
 
 
   const resetCalibration = async () => {
-    if (!confirm('Are you sure you want to reset calibration? This cannot be undone.')) {
-      return
-    }
-
     try {
       await calibrationService.resetCalibration(templateId || 'default_template')
       setIsCalibrated(false)
       setRegionAlignmentData(null)
-      alert('Calibration reset successfully')
+      console.log('[CALIBRATION] ✓ Calibration reset successfully')
     } catch (error) {
-      console.error('Failed to reset calibration:', error)
-      alert('Failed to reset calibration')
+      console.error('[CALIBRATION] ✗ Failed to reset calibration:', error)
     }
   }
 
