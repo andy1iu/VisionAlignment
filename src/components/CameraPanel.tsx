@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Camera, Eye, RotateCcw, ArrowRight, ArrowUp, Move3D, Navigation, Gamepad2, Target } from 'lucide-react'
+import { Camera, RotateCcw, ArrowRight, ArrowUp, Move3D, Navigation, Gamepad2, Target } from 'lucide-react'
 import { baslerCameraService, CameraConfig, CameraFrame } from '../services/cameraService'
 import { alignmentService } from '../services/alignmentService'
 import { calibrationService, RegionAlignmentResult } from '../services/calibrationService'
@@ -45,17 +45,11 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   const [isCameraConnected, setIsCameraConnected] = useState(false)
   const [isCapturing, setIsCapturing] = useState(false)
   const isCapturingRef = useRef(false)
-  const [isCapturingTemplate, setIsCapturingTemplate] = useState(false)
-  const [isLoadingTemplate, setIsLoadingTemplate] = useState(false)
   const [cameraSettings] = useState<CameraConfig>({
     width: 720,  // Request 720 width (will become height after 90° CW rotation)
     height: 540,  // Request 540 height (will become width after 90° CW rotation)
     fps: 30
   })
-  const [snapshot, setSnapshot] = useState<string | null>(null)
-  const [showSnapshot, setShowSnapshot] = useState(false)
-  const [masterTemplate, setMasterTemplate] = useState<string | null>(null)
-  const [capturedFrame, setCapturedFrame] = useState<string | null>(null)
   const [countdown, setCountdown] = useState<number>(30)
   const [isComparingAlignment, setIsComparingAlignment] = useState(false)
   const [gameMode, setGameMode] = useState(false)
@@ -72,20 +66,26 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   const [regionAlignmentData, setRegionAlignmentData] = useState<RegionAlignmentResult | null>(null)
   const [latestFrameBase64, setLatestFrameBase64] = useState<string | null>(null)
 
-  useEffect(() => {
-    const storedSnapshot = baslerCameraService.getMasterSnapshot(cameraId)
-    setSnapshot(storedSnapshot)
-    const storedCapturedFrame = baslerCameraService.getLatestCapturedFrame(cameraId)
-    setCapturedFrame(storedCapturedFrame)
-  }, [cameraId])
+  const instructionSource = regionAlignmentData?.instructions ?? instructions
+  const matchPercent = regionAlignmentData?.percent_match ?? percentMatch
+  const regionStatus = regionAlignmentData?.lighting_offset?.region_status
+  const offsetX = regionAlignmentData?.position_offset?.x
+  const offsetY = regionAlignmentData?.position_offset?.y
+  const rotationOffset = regionAlignmentData?.rotation_offset
 
-  useEffect(() => {
-    if (!streamUrl) {
-      setShowSnapshot(false)
-    }
-  }, [streamUrl])
+  const formatNumber = useCallback((value: unknown, digits = 3) => {
+    return typeof value === 'number' && Number.isFinite(value)
+      ? value.toFixed(digits)
+      : null
+  }, [])
 
-  const getMatchColor = (percent: number) => {
+  const formatInstructionValue = useCallback((value: unknown, unit: string) => {
+    const formatted = formatNumber(value)
+    return formatted ? `${formatted} ${unit}` : 'N/A'
+  }, [formatNumber])
+
+  const getMatchColor = (percent: number | null | undefined) => {
+    if (typeof percent !== 'number' || !Number.isFinite(percent)) return '#5f6368'
     if (percent === 0) return '#5f6368' // N/A state
     if (percent >= 90) return '#137333'
     if (percent >= 70) return '#ea8600'
@@ -298,57 +298,12 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     }
   }, [cameraId, streamUrl, handleFrameCapture])
 
-  const captureSnapshot = async () => {
-    if (!isCapturing) {
-      return
-    }
-
-    try {
-      const fallbackDataUrl = canvasRef.current ? canvasRef.current.toDataURL('image/png') : null
-      const frameBase64 = normalizeFrameData(latestFrameBase64 ?? fallbackDataUrl ?? '')
-      if (!frameBase64) {
-        console.warn('No frame available to capture snapshot')
-        return
-      }
-
-      setSnapshot(frameBase64)
-      setMasterTemplate(frameBase64) // Store as master template
-      baslerCameraService.setMasterSnapshot(cameraId, frameBase64)
-      setShowSnapshot(true)
-
-      // If we have a templateId, store the snapshot for later viewing
-      if (templateId && templateId !== 'N/A') {
-        setIsCapturingTemplate(true)
-        try {
-          alignmentService.storeTemplateSnapshot(templateId, frameBase64, {
-            description: `Master template for ${templateId}`,
-            created_at: new Date().toISOString(),
-            source: 'camera_capture'
-          })
-
-          if (onTemplateCaptured) {
-            onTemplateCaptured(templateId)
-          }
-
-          // Start the auto-compare timer after template is captured
-          startAutoCompareTimer(true)
-        } catch (error) {
-          console.error('Failed to store template snapshot:', error)
-        } finally {
-          setIsCapturingTemplate(false)
-        }
-      }
-    } catch (error) {
-      console.error('Failed to capture snapshot:', error)
-    }
-  }
-
   // Stop the auto-compare timer
   const stopAutoCompareTimer = useCallback(() => {
     if (templateId && templateId !== 'N/A') {
       timerService.stopTimer(cameraId, templateId)
     }
-  }, [cameraId, templateId, latestFrameBase64, normalizeFrameData])
+  }, [cameraId, templateId])
 
   // Auto-capture and compare frame every 30 seconds
   const captureAndCompareFrame = useCallback(async () => {
@@ -369,7 +324,6 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         return
       }
 
-      setCapturedFrame(frameBase64)
       baslerCameraService.setLatestCapturedFrame(cameraId, frameBase64)
 
       // Compare with template using backend - PASS THE CAMERA ID
@@ -397,7 +351,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     } finally {
       setIsComparingAlignment(false)
     }
-  }, [cameraId, templateId])
+  }, [cameraId, templateId, latestFrameBase64, normalizeFrameData])
 
   // Start the auto-compare timer
   const startAutoCompareTimer = useCallback((reset = false) => {
@@ -466,70 +420,14 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     }
   }, [])
 
-  // Load template when templateId changes
+  // Restart auto-compare when template changes
   useEffect(() => {
-    const loadTemplate = async () => {
-      if (templateId && templateId !== 'N/A') {
-        try {
-          const templateData = await alignmentService.getTemplate(templateId)
-          if (templateData) {
-            const templateImage = `data:image/jpeg;base64,${templateData.image_data}`
-            setMasterTemplate(templateImage)
-            startAutoCompareTimer(true)
-            return
-          }
-        } catch (error) {
-          console.error('Failed to load template:', error)
-        }
-      }
-      // If there is no valid template, reset local state and timers
-      setMasterTemplate(null)
+    if (templateId && templateId !== 'N/A') {
+      startAutoCompareTimer(true)
+    } else {
       stopAutoCompareTimer()
     }
-    loadTemplate()
   }, [templateId, startAutoCompareTimer, stopAutoCompareTimer])
-
-  const openSnapshot = async () => {
-    // First try to get the stored template from backend if templateId is available
-    if (templateId && templateId !== 'N/A') {
-      setIsLoadingTemplate(true);
-      try {
-        const templateData = await alignmentService.getTemplate(templateId);
-        if (templateData) {
-          setSnapshot(templateData.image_data);
-          setShowSnapshot(true);
-          console.log(`Showing stored template: ${templateId}`);
-          return;
-        }
-
-        console.log(`Template ${templateId} not found in cache, capturing live frame`);
-        const liveFrame = await baslerCameraService.captureFrameBase64(cameraId);
-        if (liveFrame) {
-          setSnapshot(liveFrame);
-          setShowSnapshot(true);
-          return;
-        }
-      } catch (error) {
-        console.error('Failed to load template snapshot:', error);
-      } finally {
-        setIsLoadingTemplate(false);
-      }
-    }
-
-    // Fallback to local snapshot
-    const latest = baslerCameraService.getMasterSnapshot(cameraId)
-    if (latest) {
-      setSnapshot(latest)
-      setShowSnapshot(true)
-      return
-    }
-
-    const liveFrame = baslerCameraService.getLatestLiveFrame(cameraId)
-    if (liveFrame) {
-      setSnapshot(liveFrame)
-      setShowSnapshot(true)
-    }
-  }
 
   // Check calibration status on mount
   useEffect(() => {
@@ -732,13 +630,19 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     }
   }
 
+  const matchPercentFormatted = formatNumber(matchPercent, 1)
+  const offsetDisplay = formatNumber(offsetX, 1) && formatNumber(offsetY, 1)
+    ? `${formatNumber(offsetX, 1)}, ${formatNumber(offsetY, 1)}`
+    : null
+  const rotationDisplay = formatNumber(rotationOffset, 2)
+
   return (
     <div className="camera-panel">
       <div className="camera-header">
         <div className="camera-title">
           <Camera size={20} />
           <span>Camera Feed</span>
-          {templateId && templateId !== 'N/A' && masterTemplate && (
+          {isCalibrated && (
             <span className="countdown-badge">
               {isComparingAlignment ? 'Comparing...' : `Next capture: ${countdown}s`}
             </span>
@@ -747,9 +651,9 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         <div className="header-controls">
           <div
             className="match-indicator"
-            style={{ backgroundColor: getMatchColor(percentMatch) }}
+            style={{ backgroundColor: getMatchColor(matchPercent) }}
           >
-            {percentMatch === 0 ? 'N/A' : `${Math.round(percentMatch)}% Match`}
+            {matchPercentFormatted ? `${matchPercentFormatted}% Match` : 'N/A'}
           </div>
           <div className="snapshot-controls">
             <button
@@ -770,34 +674,6 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
             >
               <Gamepad2 size={16} />
               <span>Game Mode</span>
-            </button>
-            <button
-              className="snapshot-button secondary"
-              onClick={openSnapshot}
-              disabled={(!snapshot && !templateId) || isLoadingTemplate}
-            >
-              <Eye size={16} />
-              <span>
-                {isLoadingTemplate
-                  ? 'Loading...'
-                  : templateId
-                    ? `View Template (${templateId})`
-                    : 'View Master'
-                }
-              </span>
-            </button>
-            <button
-              className="snapshot-button"
-              onClick={captureSnapshot}
-              disabled={!isCapturing || isCapturingTemplate}
-            >
-              <Camera size={16} />
-              <span>
-                {isCapturingTemplate
-                  ? (templateId ? `Saving ${templateId}...` : 'Saving Template...')
-                  : 'Capture Master'
-                }
-              </span>
             </button>
           </div>
         </div>
@@ -946,13 +822,33 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
           </div>
           <div className="instructions-sidebar-content">
             <div className="instruction-card">
+              <div className="instruction-info" style={{ gap: '4px' }}>
+                <div className="instruction-name">Alignment Match</div>
+                <div className="instruction-val">
+                  {matchPercentFormatted ? `${matchPercentFormatted}%` : 'N/A'}
+                </div>
+                {regionStatus && (
+                  <div style={{ fontSize: '11px', color: regionStatus === 'INSIDE' ? '#4CAF50' : '#f44336', fontWeight: 'bold' }}>
+                    Status: {regionStatus}
+                  </div>
+                )}
+                {regionAlignmentData && (
+                  <div style={{ fontSize: '11px', color: '#888' }}>
+                    {offsetDisplay ? `Offset: ${offsetDisplay}` : 'Offset: N/A'}<br />
+                    {rotationDisplay ? `Rotation: ${rotationDisplay}°` : 'Rotation: N/A'}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="instruction-card">
               <div className="instruction-icon-small" style={{ color: '#1a73e8' }}>
                 <ArrowRight size={20} />
               </div>
               <div className="instruction-info">
                 <div className="instruction-name">Move Right</div>
                 <div className="instruction-val">
-                  {percentMatch === 0 ? 'N/A' : `${instructions.moveRight.toFixed(3)} mm`}
+                  {formatInstructionValue(instructionSource.moveRight, 'mm')}
                 </div>
               </div>
             </div>
@@ -964,7 +860,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
               <div className="instruction-info">
                 <div className="instruction-name">Move Up</div>
                 <div className="instruction-val">
-                  {percentMatch === 0 ? 'N/A' : `${instructions.moveUp.toFixed(3)} mm`}
+                  {formatInstructionValue(instructionSource.moveUp, 'mm')}
                 </div>
               </div>
             </div>
@@ -976,7 +872,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
               <div className="instruction-info">
                 <div className="instruction-name">Rotate CCW</div>
                 <div className="instruction-val">
-                  {percentMatch === 0 ? 'N/A' : `${instructions.rotateCCW.toFixed(3)}°`}
+                  {formatInstructionValue(instructionSource.rotateCCW, '°')}
                 </div>
               </div>
             </div>
@@ -988,7 +884,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
               <div className="instruction-info">
                 <div className="instruction-name">Move Closer</div>
                 <div className="instruction-val">
-                  {percentMatch === 0 ? 'N/A' : `${instructions.moveCloser.toFixed(3)} mm`}
+                  {formatInstructionValue(instructionSource.moveCloser, 'mm')}
                 </div>
               </div>
             </div>
@@ -997,77 +893,6 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         </div>
       </div>
 
-      {/* Display template and captured frame side by side */}
-      <div className="comparison-panel">
-        <div className="comparison-item">
-          <div className="comparison-label">Master Template</div>
-          {masterTemplate ? (
-            <img src={masterTemplate} alt="Master Template" className="comparison-image" />
-          ) : (
-            <div className="comparison-image comparison-placeholder">
-              <span>No master template captured</span>
-            </div>
-          )}
-        </div>
-        <div className="comparison-item">
-          <div className="comparison-label">Captured Frame (Live)</div>
-          {capturedFrame ? (
-            <img src={capturedFrame} alt="Captured Frame" className="comparison-image" />
-          ) : (
-            <div className="comparison-image comparison-placeholder">
-              <span>No frame captured yet</span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {showSnapshot && snapshot && (
-        <div className="snapshot-modal" role="dialog" aria-label="Captured master image">
-          <div className="snapshot-modal__content">
-            <button className="snapshot-modal__close" onClick={() => setShowSnapshot(false)} aria-label="Close master image">
-              ×
-            </button>
-            <img src={snapshot} alt="Captured master frame" />
-          </div>
-        </div>
-      )}
-
-      {/* Region Alignment Status Display */}
-      {isCalibrated && regionAlignmentData && !calibrationMode && (
-        <div style={{
-          position: 'absolute',
-          top: '60px',
-          right: '16px',
-          backgroundColor: 'rgba(0, 0, 0, 0.8)',
-          padding: '12px',
-          borderRadius: '8px',
-          color: '#fff',
-          fontSize: '13px',
-          minWidth: '200px',
-          zIndex: 100
-        }}>
-          <div style={{ fontWeight: 'bold', marginBottom: '8px', color: '#4CAF50' }}>
-            <Target size={14} style={{ display: 'inline', marginRight: '4px' }} />
-            Region Calibration Active
-          </div>
-          <div style={{ marginBottom: '4px' }}>
-            Match: <strong>{regionAlignmentData.percent_match.toFixed(1)}%</strong>
-          </div>
-          <div style={{ marginBottom: '4px' }}>
-            Status: <strong style={{
-              color: regionAlignmentData.lighting_offset?.region_status === 'INSIDE' ? '#4CAF50' : '#f44336'
-            }}>
-              {regionAlignmentData.lighting_offset?.region_status || 'UNKNOWN'}
-            </strong>
-          </div>
-          <div style={{ fontSize: '11px', color: '#999', marginTop: '8px' }}>
-            Offset: {regionAlignmentData.position_offset.x.toFixed(1)}, {regionAlignmentData.position_offset.y.toFixed(1)}
-          </div>
-          <div style={{ fontSize: '11px', color: '#999' }}>
-            Rotation: {regionAlignmentData.rotation_offset.toFixed(2)}°
-          </div>
-        </div>
-      )}
     </div>
   )
 }
