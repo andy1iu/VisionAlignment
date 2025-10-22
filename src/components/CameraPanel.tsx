@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Camera, RotateCcw, ArrowRight, ArrowUp, Move3D, Navigation, Gamepad2, Target, Sun } from 'lucide-react'
+import { Camera, RotateCcw, ArrowRight, ArrowUp, Move3D, Navigation, Gamepad2, Target, Sun, Percent, Hash } from 'lucide-react'
 import { baslerCameraService, CameraConfig, CameraFrame } from '../services/cameraService'
 import { alignmentService } from '../services/alignmentService'
 import { calibrationService, RegionAlignmentResult } from '../services/calibrationService'
@@ -65,6 +65,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   const [isCalibrated, setIsCalibrated] = useState(false)
   const [regionAlignmentData, setRegionAlignmentData] = useState<RegionAlignmentResult | null>(null)
   const [latestFrameBase64, setLatestFrameBase64] = useState<string | null>(null)
+  const [metricDisplayMode, setMetricDisplayMode] = useState<'percent' | 'absolute'>('percent')
 
   // Define helper functions first
   const formatNumber = useCallback((value: unknown, digits = 3) => {
@@ -83,11 +84,13 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     currentValue: number | undefined,
     masterValue: number | undefined,
     thresholdGood: number,
-    thresholdWarning: number
+    thresholdWarning: number,
+    unit: string = ''
   ) => {
     if (typeof percentChange !== 'number' || typeof currentValue !== 'number') {
       return {
         percentDisplay: 'N/A',
+        absoluteDisplay: 'N/A',
         masterDisplay: 'N/A',
         currentDisplay: 'N/A',
         color: '#5f6368',
@@ -98,11 +101,18 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     const absChange = Math.abs(percentChange)
     const color = absChange < thresholdGood ? '#137333' : absChange < thresholdWarning ? '#ea8600' : '#d93025'
     const arrow = percentChange > 0 ? '↑' : percentChange < 0 ? '↓' : ''
+    
+    // Calculate absolute deviation
+    const absoluteDeviation = masterValue !== undefined ? currentValue - masterValue : 0
+    const absoluteDisplay = absoluteDeviation >= 0 
+      ? `+${absoluteDeviation.toFixed(2)}${unit}` 
+      : `${absoluteDeviation.toFixed(2)}${unit}`
 
     return {
       percentDisplay: `${percentChange > 0 ? '+' : ''}${percentChange.toFixed(1)}%`,
-      masterDisplay: masterValue !== undefined ? masterValue.toFixed(2) : 'N/A',
-      currentDisplay: currentValue.toFixed(2),
+      absoluteDisplay,
+      masterDisplay: masterValue !== undefined ? `${masterValue.toFixed(2)}${unit}` : 'N/A',
+      currentDisplay: `${currentValue.toFixed(2)}${unit}`,
       color,
       arrow
     }
@@ -123,42 +133,48 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     lightingOffset?.brightness_current,
     lightingOffset?.brightness_master,
     5,
-    15
+    15,
+    ' px' // Brightness is 0-255 (pixel intensity)
   )
   const contrastMetric = formatLightingMetric(
     lightingOffset?.contrast,
     lightingOffset?.contrast_current,
     lightingOffset?.contrast_master,
     5,
-    15
+    15,
+    ' px' // Contrast is std dev (pixel units)
   )
   const focusMetric = formatLightingMetric(
     lightingOffset?.focus,
     lightingOffset?.focus_current,
     lightingOffset?.focus_master,
     10,
-    25
+    25,
+    '' // Focus is Laplacian variance (unitless)
   )
   const sharpnessMetric = formatLightingMetric(
     lightingOffset?.sharpness,
     lightingOffset?.sharpness_current,
     lightingOffset?.sharpness_master,
     10,
-    25
+    25,
+    '' // Sharpness is gradient magnitude (unitless)
   )
   const saturationMetric = formatLightingMetric(
     lightingOffset?.saturation,
     lightingOffset?.saturation_current,
     lightingOffset?.saturation_master,
     5,
-    15
+    15,
+    ' bits' // Saturation is entropy (bits)
   )
   const clippingMetric = formatLightingMetric(
     lightingOffset?.clipping,
     lightingOffset?.clipping_current,
     lightingOffset?.clipping_master,
     2,
-    5
+    5,
+    ' ratio' // Clipping is ratio (0-1)
   )
 
   const getMatchColor = (percent: number | null | undefined) => {
@@ -977,20 +993,86 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
                 <div style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '6px',
+                  justifyContent: 'space-between',
                   marginBottom: '8px',
-                  paddingLeft: '8px'
+                  paddingLeft: '8px',
+                  paddingRight: '8px'
                 }}>
-                  <Sun size={16} style={{ color: '#f9ab00' }} />
-                  <span style={{
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    color: '#6A7FDB',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.5px'
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px'
                   }}>
-                    Image Quality Metrics
-                  </span>
+                    <Sun size={16} style={{ color: '#f9ab00' }} />
+                    <span style={{
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      color: '#6A7FDB',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.5px'
+                    }}>
+                      Image Quality Metrics
+                    </span>
+                  </div>
+                  
+                  {/* Toggle Switch */}
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px'
+                  }}>
+                    <span style={{
+                      fontSize: '9px',
+                      color: metricDisplayMode === 'percent' ? '#6A7FDB' : '#666',
+                      fontWeight: metricDisplayMode === 'percent' ? 700 : 500,
+                      transition: 'all 0.2s ease',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '3px'
+                    }}>
+                      <Percent size={10} />
+                      %
+                    </span>
+                    
+                    <div
+                      onClick={() => setMetricDisplayMode(prev => prev === 'percent' ? 'absolute' : 'percent')}
+                      style={{
+                        position: 'relative',
+                        width: '36px',
+                        height: '18px',
+                        backgroundColor: metricDisplayMode === 'absolute' ? '#6A7FDB' : 'rgba(106, 127, 219, 0.3)',
+                        borderRadius: '9px',
+                        cursor: 'pointer',
+                        transition: 'background-color 0.3s ease',
+                        border: '1px solid rgba(106, 127, 219, 0.5)'
+                      }}
+                    >
+                      <div style={{
+                        position: 'absolute',
+                        top: '2px',
+                        left: metricDisplayMode === 'absolute' ? '18px' : '2px',
+                        width: '12px',
+                        height: '12px',
+                        backgroundColor: '#fff',
+                        borderRadius: '50%',
+                        transition: 'left 0.3s ease',
+                        boxShadow: '0 1px 3px rgba(0,0,0,0.3)'
+                      }} />
+                    </div>
+                    
+                    <span style={{
+                      fontSize: '9px',
+                      color: metricDisplayMode === 'absolute' ? '#6A7FDB' : '#666',
+                      fontWeight: metricDisplayMode === 'absolute' ? 700 : 500,
+                      transition: 'all 0.2s ease',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '3px'
+                    }}>
+                      <Hash size={10} />
+                      Δ
+                    </span>
+                  </div>
                 </div>
 
                 <div style={{
@@ -1017,7 +1099,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
                         fontWeight: 700,
                         color: brightnessMetric.color
                       }}>
-                        {brightnessMetric.percentDisplay}
+                        {metricDisplayMode === 'percent' ? brightnessMetric.percentDisplay : brightnessMetric.absoluteDisplay}
                       </span>
                     </div>
                     <div style={{
@@ -1048,7 +1130,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
                         fontWeight: 700,
                         color: contrastMetric.color
                       }}>
-                        {contrastMetric.percentDisplay}
+                        {metricDisplayMode === 'percent' ? contrastMetric.percentDisplay : contrastMetric.absoluteDisplay}
                       </span>
                     </div>
                     <div style={{
@@ -1079,7 +1161,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
                         fontWeight: 700,
                         color: clippingMetric.color
                       }}>
-                        {clippingMetric.percentDisplay}
+                        {metricDisplayMode === 'percent' ? clippingMetric.percentDisplay : clippingMetric.absoluteDisplay}
                       </span>
                     </div>
                     <div style={{
@@ -1110,7 +1192,7 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
                         fontWeight: 700,
                         color: saturationMetric.color
                       }}>
-                        {saturationMetric.percentDisplay}
+                        {metricDisplayMode === 'percent' ? saturationMetric.percentDisplay : saturationMetric.absoluteDisplay}
                       </span>
                     </div>
                     <div style={{
@@ -1121,6 +1203,67 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
                     }}>
                       <span>Master: {saturationMetric.masterDisplay}</span>
                       <span>Current: {saturationMetric.currentDisplay}</span>
+                    </div>
+                  </div>
+
+                  {/* Focus */}
+                  <div style={{
+                    borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+                    paddingBottom: '8px'
+                  }}>
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: '4px'
+                    }}>
+                      <span style={{ fontSize: '11px', color: '#999' }}>Focus</span>
+                      <span style={{
+                        fontSize: '14px',
+                        fontWeight: 700,
+                        color: focusMetric.color
+                      }}>
+                        {metricDisplayMode === 'percent' ? focusMetric.percentDisplay : focusMetric.absoluteDisplay}
+                      </span>
+                    </div>
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '9px',
+                      color: '#666'
+                    }}>
+                      <span>Master: {focusMetric.masterDisplay}</span>
+                      <span>Current: {focusMetric.currentDisplay}</span>
+                    </div>
+                  </div>
+
+                  {/* Sharpness */}
+                  <div style={{
+                    paddingBottom: '8px'
+                  }}>
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: '4px'
+                    }}>
+                      <span style={{ fontSize: '11px', color: '#999' }}>Sharpness</span>
+                      <span style={{
+                        fontSize: '14px',
+                        fontWeight: 700,
+                        color: sharpnessMetric.color
+                      }}>
+                        {metricDisplayMode === 'percent' ? sharpnessMetric.percentDisplay : sharpnessMetric.absoluteDisplay}
+                      </span>
+                    </div>
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '9px',
+                      color: '#666'
+                    }}>
+                      <span>Master: {sharpnessMetric.masterDisplay}</span>
+                      <span>Current: {sharpnessMetric.currentDisplay}</span>
                     </div>
                   </div>
                 </div>
