@@ -160,12 +160,12 @@ const LINE2_SIDE_STREAM_URL = STREAM_URLS.line2Side
 const FINISHED_GOODS_STREAM_URL = STREAM_URLS.finishedGoods
 
 const initialFactoryNodes: FactoryNode[] = [
-  { id: 'raw-materials', x: 50, y: 250, name: 'Raw Materials', lineLabel: 'Material Intake', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Package size={32} />, color: '#3b82f6', efficiency: 0, temp: 22, efficiencyHistory: [0], tempHistory: [22], cameraId: 'camera-raw-materials', streamUrl: RAW_MATERIALS_STREAM_URL, templateId: 'RAW-MAT' },
-  { id: 'assembly-1', x: 300, y: 100, name: 'Main View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'processing', value: 0, unit: '% match', icon: <Wrench size={32} />, color: '#10b981', efficiency: 0, temp: 45, efficiencyHistory: [0], tempHistory: [45], cameraId: 'camera-line1-main', streamUrl: LINE1_MAIN_STREAM_URL, templateId: 'LINE1-MAIN' },
-  { id: 'quality-check', x: 550, y: 100, name: 'Side View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <CheckCircle size={32} />, color: '#f59e0b', efficiency: 0, temp: 30, efficiencyHistory: [0], tempHistory: [30], cameraId: 'camera-line1-side', streamUrl: LINE1_SIDE_STREAM_URL, templateId: 'LINE1-SIDE' },
-  { id: 'assembly-2', x: 300, y: 400, name: 'Main View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Settings size={32} />, color: '#8b5cf6', efficiency: 0, temp: 48, efficiencyHistory: [0], tempHistory: [48], cameraId: 'camera-line2-main', streamUrl: LINE2_MAIN_STREAM_URL, templateId: 'LINE2-MAIN' },
-  { id: 'final-inspection', x: 550, y: 400, name: 'Side View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'error', value: 0, unit: '% match', icon: <Camera size={32} />, color: '#ef4444', efficiency: 0, temp: 32, efficiencyHistory: [0], tempHistory: [32], cameraId: 'camera-line2-side', streamUrl: LINE2_SIDE_STREAM_URL, templateId: 'LINE2-SIDE' },
-  { id: 'finished-goods', x: 800, y: 250, name: 'Finished Goods', lineLabel: 'Outbound QA', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Activity size={32} />, color: '#059669', efficiency: 0, temp: 25, efficiencyHistory: [0], tempHistory: [25], cameraId: 'camera-finished-goods', streamUrl: FINISHED_GOODS_STREAM_URL, templateId: 'FINISHED' },
+  { id: 'raw-materials', x: 50, y: 250, name: 'Raw Materials', lineLabel: 'Material Intake', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Package size={32} />, color: '#3b82f6', efficiency: 0, temp: 22, efficiencyHistory: [0], tempHistory: [22], cameraId: 'camera-raw-materials', streamUrl: RAW_MATERIALS_STREAM_URL, templateId: 'master' },
+  { id: 'assembly-1', x: 300, y: 100, name: 'Main View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'processing', value: 0, unit: '% match', icon: <Wrench size={32} />, color: '#10b981', efficiency: 0, temp: 45, efficiencyHistory: [0], tempHistory: [45], cameraId: 'camera-line1-main', streamUrl: LINE1_MAIN_STREAM_URL, templateId: 'master' },
+  { id: 'quality-check', x: 550, y: 100, name: 'Side View', lineLabel: 'Assembly Line 1', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <CheckCircle size={32} />, color: '#f59e0b', efficiency: 0, temp: 30, efficiencyHistory: [0], tempHistory: [30], cameraId: 'camera-line1-side', streamUrl: LINE1_SIDE_STREAM_URL, templateId: 'master' },
+  { id: 'assembly-2', x: 300, y: 400, name: 'Main View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Settings size={32} />, color: '#8b5cf6', efficiency: 0, temp: 48, efficiencyHistory: [0], tempHistory: [48], cameraId: 'camera-line2-main', streamUrl: LINE2_MAIN_STREAM_URL, templateId: 'master' },
+  { id: 'final-inspection', x: 550, y: 400, name: 'Side View', lineLabel: 'Assembly Line 2', type: 'camera-station', status: 'error', value: 0, unit: '% match', icon: <Camera size={32} />, color: '#ef4444', efficiency: 0, temp: 32, efficiencyHistory: [0], tempHistory: [32], cameraId: 'camera-line2-side', streamUrl: LINE2_SIDE_STREAM_URL, templateId: 'master' },
+  { id: 'finished-goods', x: 800, y: 250, name: 'Finished Goods', lineLabel: 'Outbound QA', type: 'camera-station', status: 'active', value: 0, unit: '% match', icon: <Activity size={32} />, color: '#059669', efficiency: 0, temp: 25, efficiencyHistory: [0], tempHistory: [25], cameraId: 'camera-finished-goods', streamUrl: FINISHED_GOODS_STREAM_URL, templateId: 'master' },
 ];
 
 const connections = [
@@ -202,6 +202,7 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
   
   const svgRef = useRef<SVGSVGElement>(null);
   const { transform, resetZoom } = usePanZoom(svgRef);
+  const detectionInitializedRef = useRef(false);
 
   // Load available templates on component mount
   useEffect(() => {
@@ -220,9 +221,9 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
 
   // Set up alignment service callback for real-time updates
   useEffect(() => {
-    const handleAlignmentResult = (result: any, templateId: string) => {
+    const handleAlignmentResult = (result: any, templateId: string, cameraId?: string) => {
       console.log('=== ALIGNMENT CALLBACK TRIGGERED ===');
-      console.log('Template ID:', templateId);
+      console.log('Template ID:', templateId, 'Camera ID:', cameraId);
       console.log('Raw result:', result);
 
       // Only update UI if alignment was successful
@@ -233,12 +234,15 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
       }
 
       setNodes(currentNodes => {
-        console.log('Current nodes:', currentNodes.map(n => ({ id: n.id, templateId: n.templateId })));
+        console.log('Current nodes:', currentNodes.map(n => ({ id: n.id, cameraId: n.cameraId, templateId: n.templateId })));
 
         return currentNodes.map(node => {
-          // Update the node that matches this template ID
-          if (node.templateId === templateId) {
-            console.log('MATCH FOUND for node:', node.id, 'with template:', node.templateId);
+          // Update the node that matches this camera ID (or template ID if no camera ID provided)
+          const matchByCamera = cameraId && node.cameraId === cameraId;
+          const matchByTemplate = !cameraId && node.templateId === templateId;
+
+          if (matchByCamera || matchByTemplate) {
+            console.log('MATCH FOUND for node:', node.id, 'by', matchByCamera ? 'cameraId' : 'templateId');
 
             const alignmentData = alignmentService.convertToUIFormat(result);
             console.log('Converted alignment data:', alignmentData);
@@ -272,12 +276,17 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
 
   // Start alignment detection for all camera stations when templates are available
   useEffect(() => {
+    // Only initialize detection once
+    if (detectionInitializedRef.current) {
+      return;
+    }
+
     const startMultiCameraDetection = async () => {
       // Enable multi-camera mode
       alignmentService.setMultiCameraMode(true);
 
-      // Start detection for all camera stations
-      const cameraStations = nodes.filter(node =>
+      // Get camera stations from initialFactoryNodes to avoid stale closure
+      const cameraStations = initialFactoryNodes.filter(node =>
         node.type === 'camera-station' &&
         node.templateId &&
         node.cameraId
@@ -298,17 +307,18 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
           console.error(`Failed to start detection for ${station.id}:`, error);
         }
       }
+
+      detectionInitializedRef.current = true;
     };
 
-    if (nodes.length > 0) {
-      startMultiCameraDetection();
-    }
+    startMultiCameraDetection();
 
     return () => {
       alignmentService.stopAllCameraDetection();
       alignmentService.setMultiCameraMode(false);
+      detectionInitializedRef.current = false;
     };
-  }, [nodes]);
+  }, []); // Only run once on mount to avoid restarting detection when nodes update
 
   useEffect(() => {
     if (!isRunning) return;

@@ -66,7 +66,7 @@ export interface AlignmentData {
 }
 
 type AlignmentListener = (entry: AlignmentDebugEntry) => void
-type AlignmentCallback = (result: AlignmentResult, templateId: string) => void
+type AlignmentCallback = (result: AlignmentResult, templateId: string, cameraId?: string) => void
 
 interface DetectionStream {
   templateId: string
@@ -278,7 +278,7 @@ class AlignmentService {
       }
       const result = await this.detectAlignment(this.currentTemplateId, this.currentMethod, this.currentCameraId)
       if (this.onAlignmentResult) {
-        this.onAlignmentResult(result, this.currentTemplateId)
+        this.onAlignmentResult(result, this.currentTemplateId, this.currentCameraId)
       }
     }
 
@@ -318,7 +318,7 @@ class AlignmentService {
     const detectOnce = async () => {
       const result = await this.detectAlignment(templateId, method, cameraId)
       if (this.onAlignmentResult) {
-        this.onAlignmentResult(result, templateId)
+        this.onAlignmentResult(result, templateId, cameraId)
       }
     }
 
