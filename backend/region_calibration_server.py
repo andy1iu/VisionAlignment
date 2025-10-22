@@ -344,6 +344,9 @@ def detect_alignment():
 
         # Detect alignment
         template_id = calibration_state["template_id"]
+        logger.info(f"Detecting alignment for template: {template_id}")
+        logger.info(f"Image shape: {image.shape}")
+
         result = detector.detect_alignment(
             image=image,
             template_id=template_id,
@@ -351,10 +354,13 @@ def detect_alignment():
         )
 
         if result is None:
+            logger.error("Alignment detection returned None")
             return jsonify({
                 "success": False,
                 "error": "Alignment detection failed. Ensure the object is visible."
             }), 400
+
+        logger.info(f"Alignment result: success={result.success}, match={result.percent_match:.1f}%")
 
         # Prepare response with all numpy types converted
         response = {

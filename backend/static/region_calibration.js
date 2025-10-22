@@ -385,6 +385,10 @@ async function calibrate() {
 
       showNotification('Calibration successful!', 'success');
 
+      // Show alignment panels immediately
+      document.getElementById('alignmentPanel').style.display = 'block';
+      document.getElementById('qualityPanel').style.display = 'block';
+
       // Run initial detection immediately
       console.log('Running initial alignment detection...');
       setTimeout(() => detectAlignment(), 100);
@@ -479,11 +483,15 @@ function captureWebcamFrame() {
     const img = new Image();
     img.onload = () => {
       state.currentImage = img;
-      drawImageOnCanvas(img);
-      redrawPoints(); // Redraw calibration points on new frame
 
-      // If calibrated, detect alignment
-      if (state.isCalibrated) {
+      // If NOT calibrated, update the canvas to show live view for point selection
+      if (!state.isCalibrated) {
+        drawImageOnCanvas(img);
+        redrawPoints(); // Redraw calibration points on new frame
+      } else {
+        // If calibrated, only update the image data for detection
+        // Don't redraw the canvas to avoid visual flickering
+        // Just detect alignment on the new frame
         detectAlignment();
       }
     };
@@ -560,17 +568,29 @@ async function detectAlignment() {
       updateAlignmentDisplay(data);
       updateQualityMetrics(data.lighting_offset);
 
-      // Show panels
+      // Ensure panels are visible
       document.getElementById('alignmentPanel').style.display = 'block';
       document.getElementById('qualityPanel').style.display = 'block';
     } else {
       console.warn('Alignment detection failed:', data.error);
+      // Keep panels visible but show error state
+      document.getElementById('alignmentPanel').style.display = 'block';
+      document.getElementById('percentMatch').textContent = 'ERROR';
+      document.getElementById('regionStatus').textContent = 'DETECTION FAILED';
+      document.getElementById('regionStatus').className = 'region-status outside';
       // Clear arrow if detection fails
       redrawPoints();
+      showNotification(`Detection failed: ${data.error}`, 'error');
     }
   } catch (error) {
     console.error('Detection error:', error);
+    // Keep panels visible but show error state
+    document.getElementById('alignmentPanel').style.display = 'block';
+    document.getElementById('percentMatch').textContent = 'ERROR';
+    document.getElementById('regionStatus').textContent = 'NETWORK ERROR';
+    document.getElementById('regionStatus').className = 'region-status outside';
     redrawPoints();
+    showNotification('Detection request failed - check console', 'error');
   }
 }
 

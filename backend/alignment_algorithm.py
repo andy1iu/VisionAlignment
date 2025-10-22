@@ -987,9 +987,20 @@ class AdvancedAlignmentDetector:
             kp_image, desc_image = self.sift_detector.detectAndCompute(
                 gray_image, None)
 
+            logger.info(f"Template ROI shape: {template_roi.shape}")
+            logger.info(f"Current image shape: {gray_image.shape}")
+            logger.info(f"Template keypoints: {len(kp_template) if kp_template else 0}")
+            logger.info(f"Image keypoints: {len(kp_image) if kp_image else 0}")
+            logger.info(f"Template descriptors: {desc_template.shape if desc_template is not None else 'None'}")
+            logger.info(f"Image descriptors: {desc_image.shape if desc_image is not None else 'None'}")
+
             if desc_template is None or desc_image is None or len(kp_template) < 4 or len(kp_image) < 4:
                 logger.warning(
-                    "Not enough features detected for region calibration")
+                    f"Not enough features detected for region calibration: "
+                    f"template_kp={len(kp_template) if kp_template else 0}, "
+                    f"image_kp={len(kp_image) if kp_image else 0}, "
+                    f"template_desc={desc_template is not None}, "
+                    f"image_desc={desc_image is not None}")
                 return None
 
             # Match features using FLANN matcher for better performance
@@ -999,6 +1010,7 @@ class AdvancedAlignmentDetector:
             flann = cv2.FlannBasedMatcher(index_params, search_params)
 
             matches = flann.knnMatch(desc_template, desc_image, k=2)
+            logger.info(f"Raw matches found: {len(matches)}")
 
             # Apply Lowe's ratio test
             good_matches = []
@@ -1008,8 +1020,64 @@ class AdvancedAlignmentDetector:
                     if m.distance < 0.7 * n.distance:
                         good_matches.append(m)
 
+            logger.info(f"Good matches after ratio test: {len(good_matches)}")
+
+            # If not enough matches, try template matching as fallback
             if len(good_matches) < 4:
-                logger.warning(f"Not enough good matches: {len(good_matches)}")
+                logger.warning(f"Not enough good matches: {len(good_matches)} (need at least 4)")
+                logger.info("Attempting template matching fallback...")
+
+                # Try direct template matching
+                try:
+                    result = cv2.matchTemplate(gray_image, template_roi, cv2.TM_CCOEFF_NORMED)
+                    min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(result)
+
+                    logger.info(f"Template matching score: {max_val:.3f} at {max_loc}")
+
+                    if max_val > 0.5:  # Reasonable match threshold
+                        # Use template matching result
+                        h_roi, w_roi = template_roi.shape[:2]
+                        top_left = max_loc
+                        current_center = np.array([top_left[0] + w_roi/2, top_left[1] + h_roi/2])
+
+                        # Get calibration center
+                        calibration_center = np.array(template.metadata.get(
+                            "calibration_center",
+                            [gray_image.shape[1] / 2.0, gray_image.shape[0] / 2.0]
+                        ))
+
+                        position_offset = (
+                            float(current_center[0] - calibration_center[0]),
+                            float(current_center[1] - calibration_center[1])
+                        )
+
+                        # Simple result with template matching (no rotation/scale)
+                        logger.info(f"Template matching fallback successful: offset={position_offset}")
+
+                        # Extract ROI for quality comparison
+                        current_roi = gray_image[top_left[1]:top_left[1]+h_roi,
+                                                 top_left[0]:top_left[0]+w_roi]
+
+                        if current_roi.shape == template_roi.shape:
+                            current_quality = self._calculate_image_quality(current_roi)
+                            master_quality = template.metadata.get("master_quality", {})
+                            lighting_offset = self._calculate_lighting_offset(master_quality, current_quality)
+
+                            # Create simplified result
+                            return self._create_alignment_result(
+                                position_offset=position_offset,
+                                rotation_offset=0.0,
+                                scale_factor=1.0,
+                                match_confidence=float(max_val),
+                                keypoints_matched=0,
+                                lighting_offset=lighting_offset,
+                                method_used="region_calibration_template_matching",
+                                calibration_center=calibration_center.tolist(),
+                                current_center=current_center.tolist()
+                            )
+                except Exception as e:
+                    logger.error(f"Template matching fallback failed: {e}")
+
                 return None
 
             # Find homography from template ROI to current image
