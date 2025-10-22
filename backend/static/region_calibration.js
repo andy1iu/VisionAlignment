@@ -682,6 +682,9 @@ function updateAlignmentDisplay(data) {
   // Update directional indicators
   updateDirectionalGuide(data.instructions);
 
+  // Update lighting metrics
+  updateLightingMetrics(data.lighting_offset);
+
   console.log(`✅ Alignment updated: ${percentMatch.toFixed(1)}% match, ${status} region`);
 }
 
@@ -737,6 +740,56 @@ function updateQualityMetrics(lighting) {
     const barWidth = Math.min(100, Math.abs(change) * 5);
     document.getElementById(`${metric}Bar`).style.width = `${barWidth}%`;
   });
+}
+
+// Update lighting metrics in movement instructions section
+function updateLightingMetrics(lighting) {
+  if (!lighting) {
+    console.warn('No lighting data provided to updateLightingMetrics');
+    return;
+  }
+
+  // Brightness - show current value and percentage change
+  const brightness = lighting.brightness || 0;
+  const brightnessCurrent = lighting.brightness_current || 0;
+  const brightnessEl = document.getElementById('lightingBrightness');
+  if (brightnessEl) {
+    const symbol = brightness > 0 ? '↑' : brightness < 0 ? '↓' : '•';
+    const color = Math.abs(brightness) < 5 ? '#2ecc71' : Math.abs(brightness) < 15 ? '#f39c12' : '#e74c3c';
+    brightnessEl.innerHTML = `<span style="color: ${color}">${brightnessCurrent.toFixed(1)} (${brightness > 0 ? '+' : ''}${brightness.toFixed(1)}%) ${symbol}</span>`;
+  }
+
+  // Contrast - show current value and percentage change
+  const contrast = lighting.contrast || 0;
+  const contrastCurrent = lighting.contrast_current || 0;
+  const contrastEl = document.getElementById('lightingContrast');
+  if (contrastEl) {
+    const symbol = contrast > 0 ? '↑' : contrast < 0 ? '↓' : '•';
+    const color = Math.abs(contrast) < 5 ? '#2ecc71' : Math.abs(contrast) < 15 ? '#f39c12' : '#e74c3c';
+    contrastEl.innerHTML = `<span style="color: ${color}">${contrastCurrent.toFixed(1)} (${contrast > 0 ? '+' : ''}${contrast.toFixed(1)}%) ${symbol}</span>`;
+  }
+
+  // Focus - show current value and percentage change
+  const focus = lighting.focus || 0;
+  const focusCurrent = lighting.focus_current || 0;
+  const focusEl = document.getElementById('lightingFocus');
+  if (focusEl) {
+    const symbol = focus > 0 ? '↑' : focus < 0 ? '↓' : '•';
+    const color = Math.abs(focus) < 10 ? '#2ecc71' : Math.abs(focus) < 25 ? '#f39c12' : '#e74c3c';
+    focusEl.innerHTML = `<span style="color: ${color}">${focusCurrent.toFixed(1)} (${focus > 0 ? '+' : ''}${focus.toFixed(1)}%) ${symbol}</span>`;
+  }
+
+  // Sharpness - show current value and percentage change
+  const sharpness = lighting.sharpness || 0;
+  const sharpnessCurrent = lighting.sharpness_current || 0;
+  const sharpnessEl = document.getElementById('lightingSharpness');
+  if (sharpnessEl) {
+    const symbol = sharpness > 0 ? '↑' : sharpness < 0 ? '↓' : '•';
+    const color = Math.abs(sharpness) < 10 ? '#2ecc71' : Math.abs(sharpness) < 25 ? '#f39c12' : '#e74c3c';
+    sharpnessEl.innerHTML = `<span style="color: ${color}">${sharpnessCurrent.toFixed(1)} (${sharpness > 0 ? '+' : ''}${sharpness.toFixed(1)}%) ${symbol}</span>`;
+  }
+
+  console.log('Lighting metrics updated');
 }
 
 // Toggle phone camera input

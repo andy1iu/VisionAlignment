@@ -487,17 +487,14 @@
         </div>
 
         <!-- Phone Camera URL Input -->
-        <div id="phoneCameraInput" style="display: none; margin-top: 15px; padding: 15px; background: white; border-radius: 10px;">
+        <div id="phoneCameraInput"
+          style="display: none; margin-top: 15px; padding: 15px; background: white; border-radius: 10px;">
           <label for="streamUrl" style="display: block; margin-bottom: 8px; font-weight: 600; color: #667eea;">
             Camera Stream URL:
           </label>
           <div style="display: flex; gap: 10px;">
-            <input
-              type="text"
-              id="streamUrl"
-              placeholder="http://192.168.x.x:8080/video"
-              style="flex: 1; padding: 10px; border: 2px solid #667eea; border-radius: 8px; font-size: 1em;"
-            />
+            <input type="text" id="streamUrl" placeholder="http://192.168.x.x:8080/video"
+              style="flex: 1; padding: 10px; border: 2px solid #667eea; border-radius: 8px; font-size: 1em;" />
             <button class="btn-success" onclick="connectPhoneCamera()" id="connectBtn">
               Connect
             </button>
@@ -554,18 +551,19 @@
         <!-- Alignment Display -->
         <div class="panel" id="alignmentPanel" style="display: none;">
           <h2>Alignment</h2>
-          
+
           <!-- Overall Match Display -->
-          <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 15px; border-radius: 10px; margin-bottom: 15px; text-align: center;">
+          <div
+            style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 15px; border-radius: 10px; margin-bottom: 15px; text-align: center;">
             <div style="font-size: 1.2em; font-weight: bold;">Overall Match</div>
             <div style="font-size: 2.5em; font-weight: bold; margin: 10px 0;" id="percentMatch">--</div>
             <div style="font-size: 0.9em; opacity: 0.9;">
-              <span id="matchQuality">--</span> | 
-              Rotation: <span id="displayRotation">--</span> | 
+              <span id="matchQuality">--</span> |
+              Rotation: <span id="displayRotation">--</span> |
               Scale: <span id="displayScale">--</span>
             </div>
           </div>
-          
+
           <div class="alignment-display">
             <div class="region-status inside" id="regionStatus">
               INSIDE
@@ -599,6 +597,24 @@
               <div class="instruction-item">
                 <span class="instruction-label">Move Closer:</span>
                 <span class="instruction-value" id="moveCloser">0.00 mm</span>
+              </div>
+
+              <!-- Lighting Section -->
+              <div class="instruction-item" style="margin-top: 15px; padding-top: 15px; border-top: 2px solid #eee;">
+                <span class="instruction-label" style="font-weight: bold; color: #667eea;">Brightness:</span>
+                <span class="instruction-value" id="lightingBrightness">--</span>
+              </div>
+              <div class="instruction-item">
+                <span class="instruction-label" style="font-weight: bold; color: #667eea;">Contrast:</span>
+                <span class="instruction-value" id="lightingContrast">--</span>
+              </div>
+              <div class="instruction-item">
+                <span class="instruction-label" style="font-weight: bold; color: #667eea;">Focus:</span>
+                <span class="instruction-value" id="lightingFocus">--</span>
+              </div>
+              <div class="instruction-item">
+                <span class="instruction-label" style="font-weight: bold; color: #667eea;">Sharpness:</span>
+                <span class="instruction-value" id="lightingSharpness">--</span>
               </div>
             </div>
           </div>

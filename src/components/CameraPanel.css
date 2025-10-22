@@ -31,9 +31,12 @@
 }
 
 @keyframes pulse {
-  0%, 100% {
+
+  0%,
+  100% {
     opacity: 1;
   }
+
   50% {
     opacity: 0.7;
   }
@@ -98,9 +101,12 @@
 }
 
 @keyframes game-mode-pulse {
-  0%, 100% {
+
+  0%,
+  100% {
     box-shadow: 0 0 20px rgba(102, 126, 234, 0.5);
   }
+
   50% {
     box-shadow: 0 0 30px rgba(102, 126, 234, 0.8);
   }
@@ -254,7 +260,7 @@
   height: 60%;
   background: #dadce0;
   border-radius: 8px;
-  box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 .machinery {
@@ -398,19 +404,19 @@
     gap: 12px;
     align-items: stretch;
   }
-  
+
   .toggle-button {
     justify-content: center;
   }
-  
+
   .camera-panel {
     min-height: 600px;
   }
-  
+
   .camera-feed {
     min-height: 550px;
   }
-  
+
   .ghost-outline {
     width: 150px;
     height: 120px;
@@ -500,7 +506,8 @@
   flex-direction: column;
   gap: 8px;
   flex: 1;
-  overflow-y: hidden;
+  overflow-y: auto;
+  max-height: 100%;
 }
 
 .instruction-card {

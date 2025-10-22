@@ -42,6 +42,12 @@ export interface RegionAlignmentResult {
     contrast?: number
     clipping?: number
     saturation?: number
+    focus?: number
+    sharpness?: number
+    brightness_current?: number
+    contrast_current?: number
+    focus_current?: number
+    sharpness_current?: number
   }
   calibration_center?: {
     x: number

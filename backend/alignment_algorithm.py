@@ -426,7 +426,7 @@ class AdvancedAlignmentDetector:
             gray_image: Grayscale image
 
         Returns:
-            Dictionary with brightness, contrast, saturation, clipping metrics
+            Dictionary with brightness, contrast, saturation, clipping, focus, and sharpness metrics
         """
         try:
             # Brightness: mean pixel value
@@ -449,11 +449,23 @@ class AdvancedAlignmentDetector:
             saturation = float(-np.sum(hist_normalized *
                                np.log2(hist_normalized)))
 
+            # Focus: Laplacian variance (higher = better focus)
+            laplacian = cv2.Laplacian(gray_image, cv2.CV_64F)
+            focus = float(laplacian.var())
+
+            # Sharpness: Tenengrad variance (gradient magnitude)
+            sobelx = cv2.Sobel(gray_image, cv2.CV_64F, 1, 0, ksize=3)
+            sobely = cv2.Sobel(gray_image, cv2.CV_64F, 0, 1, ksize=3)
+            gradient_magnitude = np.sqrt(sobelx**2 + sobely**2)
+            sharpness = float(np.mean(gradient_magnitude))
+
             return {
                 "brightness": brightness,
                 "contrast": contrast,
                 "clipping": clipping,
-                "saturation": saturation
+                "saturation": saturation,
+                "focus": focus,
+                "sharpness": sharpness
             }
 
         except Exception as e:
@@ -462,7 +474,9 @@ class AdvancedAlignmentDetector:
                 "brightness": 0.0,
                 "contrast": 0.0,
                 "clipping": 0.0,
-                "saturation": 0.0
+                "saturation": 0.0,
+                "focus": 0.0,
+                "sharpness": 0.0
             }
 
     def _calculate_lighting_offset(self, master_quality: Dict[str, float],
@@ -480,7 +494,7 @@ class AdvancedAlignmentDetector:
         try:
             lighting_offset = {}
 
-            for metric in ["brightness", "contrast", "clipping", "saturation"]:
+            for metric in ["brightness", "contrast", "clipping", "saturation", "focus", "sharpness"]:
                 master_val = master_quality.get(metric, 0.0)
                 current_val = current_quality.get(metric, 0.0)
 
