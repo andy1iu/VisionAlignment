@@ -66,7 +66,15 @@ export interface AlignmentData {
 }
 
 type AlignmentListener = (entry: AlignmentDebugEntry) => void
-type AlignmentCallback = (result: AlignmentResult) => void
+type AlignmentCallback = (result: AlignmentResult, templateId: string) => void
+
+interface DetectionStream {
+  templateId: string
+  method: string
+  cameraId: string
+  interval: number
+  intervalHandle: number
+}
 
 class AlignmentService {
   private currentTemplateId: string | null = null
@@ -77,6 +85,10 @@ class AlignmentService {
   public onAlignmentResult: AlignmentCallback | null = null
   private debugListeners = new Set<AlignmentListener>()
   private templateSnapshots = new Map<string, { image_data: string; metadata: Record<string, any>; created_at: string }>()
+
+  // Multi-camera support
+  private detectionStreams = new Map<string, DetectionStream>()
+  private multiCameraMode = false
 
   private emitDebug(level: 'info' | 'warning' | 'error', message: string) {
     const entry: AlignmentDebugEntry = {
@@ -266,7 +278,7 @@ class AlignmentService {
       }
       const result = await this.detectAlignment(this.currentTemplateId, this.currentMethod, this.currentCameraId)
       if (this.onAlignmentResult) {
-        this.onAlignmentResult(result)
+        this.onAlignmentResult(result, this.currentTemplateId)
       }
     }
 
@@ -282,6 +294,74 @@ class AlignmentService {
     }
     this.isDetecting = false
     this.emitDebug('info', 'Stopped continuous alignment detection')
+  }
+
+  // Multi-camera detection methods
+  setMultiCameraMode(enabled: boolean): void {
+    this.multiCameraMode = enabled
+    if (!enabled) {
+      this.stopAllCameraDetection()
+    }
+  }
+
+  async startCameraDetection(
+    templateId: string,
+    cameraId: string,
+    method: string = 'region_calibration',
+    intervalMs: number = 2000
+  ): Promise<boolean> {
+    // Stop existing detection for this camera if any
+    this.stopCameraDetection(templateId)
+
+    this.emitDebug('info', `Starting camera detection: template=${templateId}, camera=${cameraId}, interval=${intervalMs}ms`)
+
+    const detectOnce = async () => {
+      const result = await this.detectAlignment(templateId, method, cameraId)
+      if (this.onAlignmentResult) {
+        this.onAlignmentResult(result, templateId)
+      }
+    }
+
+    // Do first detection immediately
+    await detectOnce()
+
+    // Set up interval for continuous detection
+    const intervalHandle = window.setInterval(detectOnce, intervalMs)
+
+    this.detectionStreams.set(templateId, {
+      templateId,
+      method,
+      cameraId,
+      interval: intervalMs,
+      intervalHandle
+    })
+
+    return true
+  }
+
+  stopCameraDetection(templateId: string): void {
+    const stream = this.detectionStreams.get(templateId)
+    if (stream) {
+      clearInterval(stream.intervalHandle)
+      this.detectionStreams.delete(templateId)
+      this.emitDebug('info', `Stopped camera detection for template: ${templateId}`)
+    }
+  }
+
+  stopAllCameraDetection(): void {
+    this.detectionStreams.forEach((stream) => {
+      clearInterval(stream.intervalHandle)
+    })
+    this.detectionStreams.clear()
+    this.emitDebug('info', 'Stopped all camera detection streams')
+  }
+
+  getActiveDetectionStreams(): string[] {
+    return Array.from(this.detectionStreams.keys())
+  }
+
+  isMultiCameraMode(): boolean {
+    return this.multiCameraMode
   }
 
   convertToUIFormat(result: AlignmentResult): AlignmentData {

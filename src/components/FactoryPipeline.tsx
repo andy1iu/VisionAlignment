@@ -220,10 +220,10 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
 
   // Set up alignment service callback for real-time updates
   useEffect(() => {
-    const handleAlignmentResult = (result: any) => {
+    const handleAlignmentResult = (result: any, templateId: string) => {
       console.log('=== ALIGNMENT CALLBACK TRIGGERED ===');
+      console.log('Template ID:', templateId);
       console.log('Raw result:', result);
-      console.log('Current template ID:', alignmentService.getCurrentTemplateId());
 
       // Only update UI if alignment was successful
       // This ensures previous instructions persist when detection fails
@@ -236,8 +236,8 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
         console.log('Current nodes:', currentNodes.map(n => ({ id: n.id, templateId: n.templateId })));
 
         return currentNodes.map(node => {
-          // Update the node that matches the current template ID
-          if (node.templateId === alignmentService.getCurrentTemplateId()) {
+          // Update the node that matches this template ID
+          if (node.templateId === templateId) {
             console.log('MATCH FOUND for node:', node.id, 'with template:', node.templateId);
 
             const alignmentData = alignmentService.convertToUIFormat(result);
@@ -270,43 +270,45 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
     };
   }, []);
 
-  // Start alignment detection for the first camera station when templates are available
+  // Start alignment detection for all camera stations when templates are available
   useEffect(() => {
-    const startAlignmentDetection = async () => {
-      // Find a camera station that has a template ID that exists in available templates
-      const cameraStation = nodes.find(node => 
-        node.type === 'camera-station' && 
-        node.templateId && 
-        availableTemplates.includes(node.templateId)
+    const startMultiCameraDetection = async () => {
+      // Enable multi-camera mode
+      alignmentService.setMultiCameraMode(true);
+
+      // Start detection for all camera stations
+      const cameraStations = nodes.filter(node =>
+        node.type === 'camera-station' &&
+        node.templateId &&
+        node.cameraId
       );
-      
-      if (cameraStation) {
+
+      console.log(`Starting multi-camera detection for ${cameraStations.length} camera stations`);
+
+      for (const station of cameraStations) {
         try {
-          console.log(`Starting alignment detection for ${cameraStation.id} with template ${cameraStation.templateId}`);
-          await alignmentService.startContinuousDetection(cameraStation.templateId!, 'template', 2000);
+          console.log(`Starting detection for ${station.id} with template ${station.templateId}`);
+          await alignmentService.startCameraDetection(
+            station.templateId!,
+            station.cameraId!,
+            'region_calibration',
+            2000
+          );
         } catch (error) {
-          console.error(`Failed to start alignment detection for ${cameraStation.id}:`, error);
-        }
-      } else if (availableTemplates.length > 0) {
-        // If no camera station has a matching template, use the first available template
-        const firstTemplate = availableTemplates[0];
-        console.log(`Starting alignment detection with first available template: ${firstTemplate}`);
-        try {
-          await alignmentService.startContinuousDetection(firstTemplate, 'template', 2000);
-        } catch (error) {
-          console.error(`Failed to start alignment detection with template ${firstTemplate}:`, error);
+          console.error(`Failed to start detection for ${station.id}:`, error);
         }
       }
     };
 
-    if (availableTemplates.length > 0) {
-      startAlignmentDetection();
+    if (nodes.length > 0) {
+      startMultiCameraDetection();
     }
 
     return () => {
-      alignmentService.stopContinuousDetection();
+      alignmentService.stopAllCameraDetection();
+      alignmentService.setMultiCameraMode(false);
     };
-  }, [availableTemplates, nodes]);
+  }, [nodes]);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -397,26 +399,28 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
   const switchToCameraStation = useCallback(async (nodeId: string) => {
     const node = nodes.find(n => n.id === nodeId);
     if (node?.type === 'camera-station' && node.templateId) {
-      // Check if the template exists in available templates
-      if (availableTemplates.includes(node.templateId)) {
-        // Stop current detection
-        alignmentService.stopContinuousDetection();
-        
-        // Start detection for the selected camera station
+      // In multi-camera mode, all cameras are already detecting
+      // We just need to make sure this specific camera is running
+      const activeStreams = alignmentService.getActiveDetectionStreams();
+
+      if (!activeStreams.includes(node.templateId)) {
+        // Start detection for this camera if it's not already running
         try {
-          console.log(`Switching to camera station: ${nodeId} with template: ${node.templateId}`);
-          await alignmentService.startContinuousDetection(node.templateId, 'region_calibration', 2000, node.cameraId || 'default');
+          console.log(`Starting detection for camera station: ${nodeId} with template: ${node.templateId}`);
+          await alignmentService.startCameraDetection(
+            node.templateId,
+            node.cameraId || 'default',
+            'region_calibration',
+            2000
+          );
         } catch (error) {
           console.error(`Failed to start alignment detection for ${node.id}:`, error);
         }
       } else {
-        console.warn(`Template ${node.templateId} not available in backend for camera station ${nodeId}`);
-        // Auto-capture template silently
-        console.log(`Auto-capturing template ${node.templateId} for camera ${node.cameraId || 'default'}`);
-        await captureTemplate(node.templateId, node.cameraId || 'default');
+        console.log(`Camera station ${nodeId} is already detecting with template ${node.templateId}`);
       }
     }
-  }, [availableTemplates, captureTemplate, nodes]);
+  }, [nodes]);
 
   useEffect(() => {
     if (typeof externalSelectedNodeId === 'undefined') {

@@ -437,7 +437,8 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
 
         // Trigger callback to update parent component with alignment result
         if (alignmentService.onAlignmentResult) {
-          alignmentService.onAlignmentResult(result)
+          const templateId = alignmentService.getCurrentTemplateId() || 'unknown'
+          alignmentService.onAlignmentResult(result, templateId)
         }
       } else {
         console.warn('❌ Alignment comparison failed:', result.error)
