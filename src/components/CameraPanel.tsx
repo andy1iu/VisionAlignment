@@ -78,17 +78,34 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     return formatted ? `${formatted} ${unit}` : 'N/A'
   }, [formatNumber])
 
-  const formatLightingMetric = useCallback((percentChange: number | undefined, currentValue: number | undefined, thresholdGood: number, thresholdWarning: number) => {
+  const formatLightingMetric = useCallback((
+    percentChange: number | undefined,
+    currentValue: number | undefined,
+    masterValue: number | undefined,
+    thresholdGood: number,
+    thresholdWarning: number
+  ) => {
     if (typeof percentChange !== 'number' || typeof currentValue !== 'number') {
-      return { value: 'N/A', color: '#5f6368', arrow: '' }
+      return {
+        percentDisplay: 'N/A',
+        masterDisplay: 'N/A',
+        currentDisplay: 'N/A',
+        color: '#5f6368',
+        arrow: ''
+      }
     }
 
     const absChange = Math.abs(percentChange)
     const color = absChange < thresholdGood ? '#137333' : absChange < thresholdWarning ? '#ea8600' : '#d93025'
-    const arrow = percentChange > 0 ? '↑' : percentChange < 0 ? '↓' : '•'
-    const value = `${currentValue.toFixed(1)} (${percentChange > 0 ? '+' : ''}${percentChange.toFixed(1)}%)`
+    const arrow = percentChange > 0 ? '↑' : percentChange < 0 ? '↓' : ''
 
-    return { value, color, arrow }
+    return {
+      percentDisplay: `${percentChange > 0 ? '+' : ''}${percentChange.toFixed(1)}%`,
+      masterDisplay: masterValue !== undefined ? masterValue.toFixed(2) : 'N/A',
+      currentDisplay: currentValue.toFixed(2),
+      color,
+      arrow
+    }
   }, [])
 
   // Now extract data using the helper functions
@@ -101,10 +118,48 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
 
   // Extract lighting metrics
   const lightingOffset = regionAlignmentData?.lighting_offset
-  const brightnessMetric = formatLightingMetric(lightingOffset?.brightness, lightingOffset?.brightness_current, 5, 15)
-  const contrastMetric = formatLightingMetric(lightingOffset?.contrast, lightingOffset?.contrast_current, 5, 15)
-  const focusMetric = formatLightingMetric(lightingOffset?.focus, lightingOffset?.focus_current, 10, 25)
-  const sharpnessMetric = formatLightingMetric(lightingOffset?.sharpness, lightingOffset?.sharpness_current, 10, 25)
+  const brightnessMetric = formatLightingMetric(
+    lightingOffset?.brightness,
+    lightingOffset?.brightness_current,
+    lightingOffset?.brightness_master,
+    5,
+    15
+  )
+  const contrastMetric = formatLightingMetric(
+    lightingOffset?.contrast,
+    lightingOffset?.contrast_current,
+    lightingOffset?.contrast_master,
+    5,
+    15
+  )
+  const focusMetric = formatLightingMetric(
+    lightingOffset?.focus,
+    lightingOffset?.focus_current,
+    lightingOffset?.focus_master,
+    10,
+    25
+  )
+  const sharpnessMetric = formatLightingMetric(
+    lightingOffset?.sharpness,
+    lightingOffset?.sharpness_current,
+    lightingOffset?.sharpness_master,
+    10,
+    25
+  )
+  const saturationMetric = formatLightingMetric(
+    lightingOffset?.saturation,
+    lightingOffset?.saturation_current,
+    lightingOffset?.saturation_master,
+    5,
+    15
+  )
+  const clippingMetric = formatLightingMetric(
+    lightingOffset?.clipping,
+    lightingOffset?.clipping_current,
+    lightingOffset?.clipping_master,
+    2,
+    5
+  )
 
   const getMatchColor = (percent: number | null | undefined) => {
     if (typeof percent !== 'number' || !Number.isFinite(percent)) return '#5f6368'
@@ -928,96 +983,144 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
                 }}>
                   <Sun size={16} style={{ color: '#f9ab00' }} />
                   <span style={{
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    color: '#5f6368',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    color: '#6A7FDB',
                     textTransform: 'uppercase',
                     letterSpacing: '0.5px'
                   }}>
-                    LIGHTING
+                    Image Quality Metrics
                   </span>
                 </div>
 
                 <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: '8px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
                   padding: '0 8px',
                   fontSize: '11px'
                 }}>
                   {/* Brightness */}
-                  <div>
+                  <div style={{
+                    borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+                    paddingBottom: '8px'
+                  }}>
                     <div style={{
-                      fontSize: '10px',
-                      fontWeight: 600,
-                      color: '#5f6368',
-                      marginBottom: '2px'
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: '4px'
                     }}>
-                      Brightness
+                      <span style={{ fontSize: '11px', color: '#999' }}>Brightness</span>
+                      <span style={{
+                        fontSize: '14px',
+                        fontWeight: 700,
+                        color: brightnessMetric.color
+                      }}>
+                        {brightnessMetric.percentDisplay}
+                      </span>
                     </div>
                     <div style={{
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      color: brightnessMetric.color
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '9px',
+                      color: '#666'
                     }}>
-                      {brightnessMetric.value.split(' ')[0]}
+                      <span>Master: {brightnessMetric.masterDisplay}</span>
+                      <span>Current: {brightnessMetric.currentDisplay}</span>
                     </div>
                   </div>
 
                   {/* Contrast */}
-                  <div>
+                  <div style={{
+                    borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+                    paddingBottom: '8px'
+                  }}>
                     <div style={{
-                      fontSize: '10px',
-                      fontWeight: 600,
-                      color: '#5f6368',
-                      marginBottom: '2px'
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: '4px'
                     }}>
-                      Contrast
+                      <span style={{ fontSize: '11px', color: '#999' }}>Contrast</span>
+                      <span style={{
+                        fontSize: '14px',
+                        fontWeight: 700,
+                        color: contrastMetric.color
+                      }}>
+                        {contrastMetric.percentDisplay}
+                      </span>
                     </div>
                     <div style={{
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      color: contrastMetric.color
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '9px',
+                      color: '#666'
                     }}>
-                      {contrastMetric.value.split(' ')[0]}
-                    </div>
-                  </div>
-
-                  {/* Focus */}
-                  <div>
-                    <div style={{
-                      fontSize: '10px',
-                      fontWeight: 600,
-                      color: '#5f6368',
-                      marginBottom: '2px'
-                    }}>
-                      Focus
-                    </div>
-                    <div style={{
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      color: focusMetric.color
-                    }}>
-                      {focusMetric.value.split(' ')[0]}
+                      <span>Master: {contrastMetric.masterDisplay}</span>
+                      <span>Current: {contrastMetric.currentDisplay}</span>
                     </div>
                   </div>
 
-                  {/* Sharpness */}
-                  <div>
+                  {/* Clipping */}
+                  <div style={{
+                    borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+                    paddingBottom: '8px'
+                  }}>
                     <div style={{
-                      fontSize: '10px',
-                      fontWeight: 600,
-                      color: '#5f6368',
-                      marginBottom: '2px'
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: '4px'
                     }}>
-                      Sharpness
+                      <span style={{ fontSize: '11px', color: '#999' }}>Clipping</span>
+                      <span style={{
+                        fontSize: '14px',
+                        fontWeight: 700,
+                        color: clippingMetric.color
+                      }}>
+                        {clippingMetric.percentDisplay}
+                      </span>
                     </div>
                     <div style={{
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      color: sharpnessMetric.color
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '9px',
+                      color: '#666'
                     }}>
-                      {sharpnessMetric.value.split(' ')[0]}
+                      <span>Master: {clippingMetric.masterDisplay}</span>
+                      <span>Current: {clippingMetric.currentDisplay}</span>
+                    </div>
+                  </div>
+
+                  {/* Saturation */}
+                  <div style={{
+                    borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+                    paddingBottom: '8px'
+                  }}>
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: '4px'
+                    }}>
+                      <span style={{ fontSize: '11px', color: '#999' }}>Saturation</span>
+                      <span style={{
+                        fontSize: '14px',
+                        fontWeight: 700,
+                        color: saturationMetric.color
+                      }}>
+                        {saturationMetric.percentDisplay}
+                      </span>
+                    </div>
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '9px',
+                      color: '#666'
+                    }}>
+                      <span>Master: {saturationMetric.masterDisplay}</span>
+                      <span>Current: {saturationMetric.currentDisplay}</span>
                     </div>
                   </div>
                 </div>

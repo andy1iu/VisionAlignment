@@ -38,14 +38,26 @@ export interface RegionAlignmentResult {
   processing_time: number
   lighting_offset: {
     region_status?: 'INSIDE' | 'OUTSIDE'
+    quality_score?: number
+    // Percentage differences from master
     brightness?: number
     contrast?: number
     clipping?: number
     saturation?: number
     focus?: number
     sharpness?: number
+    // Master template values
+    brightness_master?: number
+    contrast_master?: number
+    clipping_master?: number
+    saturation_master?: number
+    focus_master?: number
+    sharpness_master?: number
+    // Current image values
     brightness_current?: number
     contrast_current?: number
+    clipping_current?: number
+    saturation_current?: number
     focus_current?: number
     sharpness_current?: number
   }
@@ -72,12 +84,165 @@ export interface CalibrationStatus {
 
 class CalibrationService {
   private baseUrl: string
+  private smoothedMetrics: Map<string, Partial<RegionAlignmentResult['lighting_offset']>> = new Map()
+  private smoothedAlignment: Map<string, {
+    position_x: number
+    position_y: number
+    rotation: number
+    scale: number
+    moveRight: number
+    moveUp: number
+    rotateCCW: number
+    moveCloser: number
+  }> = new Map()
+  private smoothingAlpha: number = 0.3 // EMA smoothing factor for lighting metrics
+  private alignmentSmoothingAlpha: number = 0.4 // EMA smoothing factor for alignment instructions (more responsive)
 
   constructor() {
     const envUrl = (import.meta as any).env?.VITE_REGION_CALIBRATION_API_URL
       || (import.meta as any).env?.VITE_API_URL
     // Default to Flask server
     this.baseUrl = envUrl ? envUrl.replace(/\/$/, '') : 'http://localhost:5001/api'
+  }
+
+  /**
+   * Apply exponential moving average smoothing to lighting metrics
+   */
+  private smoothLightingMetrics(
+    templateId: string,
+    rawMetrics: RegionAlignmentResult['lighting_offset']
+  ): RegionAlignmentResult['lighting_offset'] {
+    if (!rawMetrics) {
+      return rawMetrics
+    }
+
+    const key = templateId
+    const previous = this.smoothedMetrics.get(key)
+
+    if (!previous) {
+      // First time seeing this template, store and return raw values
+      this.smoothedMetrics.set(key, rawMetrics)
+      return rawMetrics
+    }
+
+    // Apply EMA: smoothed = alpha * current + (1 - alpha) * previous
+    const alpha = this.smoothingAlpha
+    const smoothed: Partial<RegionAlignmentResult['lighting_offset']> = {
+      region_status: rawMetrics.region_status, // Don't smooth categorical data
+      quality_score: rawMetrics.quality_score // Don't smooth this either
+    }
+
+    // Smooth all numeric metrics
+    const metricsToSmooth = [
+      'brightness', 'contrast', 'clipping', 'saturation', 'focus', 'sharpness',
+      'brightness_master', 'contrast_master', 'clipping_master', 'saturation_master', 'focus_master', 'sharpness_master',
+      'brightness_current', 'contrast_current', 'clipping_current', 'saturation_current', 'focus_current', 'sharpness_current'
+    ] as const
+
+    for (const metric of metricsToSmooth) {
+      const current = rawMetrics[metric]
+      const prev = previous[metric]
+
+      if (typeof current === 'number') {
+        if (typeof prev === 'number') {
+          // Apply EMA smoothing
+          (smoothed as any)[metric] = alpha * current + (1 - alpha) * prev
+        } else {
+          // First time seeing this metric
+          (smoothed as any)[metric] = current
+        }
+      }
+    }
+
+    // Store smoothed values for next iteration
+    this.smoothedMetrics.set(key, smoothed)
+
+    return smoothed as RegionAlignmentResult['lighting_offset']
+  }
+
+  /**
+   * Apply exponential moving average smoothing to alignment instructions
+   */
+  private smoothAlignmentData(
+    templateId: string,
+    result: RegionAlignmentResult
+  ): RegionAlignmentResult {
+    const key = templateId
+    const previous = this.smoothedAlignment.get(key)
+
+    // Extract current values
+    const currentData = {
+      position_x: result.position_offset?.x ?? 0,
+      position_y: result.position_offset?.y ?? 0,
+      rotation: result.rotation_offset ?? 0,
+      scale: result.scale_factor ?? 1.0,
+      moveRight: result.instructions?.moveRight ?? 0,
+      moveUp: result.instructions?.moveUp ?? 0,
+      rotateCCW: result.instructions?.rotateCCW ?? 0,
+      moveCloser: result.instructions?.moveCloser ?? 0
+    }
+
+    if (!previous) {
+      // First time seeing this template, store and return raw values
+      this.smoothedAlignment.set(key, currentData)
+      return result
+    }
+
+    // Apply EMA: smoothed = alpha * current + (1 - alpha) * previous
+    const alpha = this.alignmentSmoothingAlpha
+    const smoothed = {
+      position_x: alpha * currentData.position_x + (1 - alpha) * previous.position_x,
+      position_y: alpha * currentData.position_y + (1 - alpha) * previous.position_y,
+      rotation: alpha * currentData.rotation + (1 - alpha) * previous.rotation,
+      scale: alpha * currentData.scale + (1 - alpha) * previous.scale,
+      moveRight: alpha * currentData.moveRight + (1 - alpha) * previous.moveRight,
+      moveUp: alpha * currentData.moveUp + (1 - alpha) * previous.moveUp,
+      rotateCCW: alpha * currentData.rotateCCW + (1 - alpha) * previous.rotateCCW,
+      moveCloser: alpha * currentData.moveCloser + (1 - alpha) * previous.moveCloser
+    }
+
+    // Store smoothed values for next iteration
+    this.smoothedAlignment.set(key, smoothed)
+
+    // Update result with smoothed values
+    return {
+      ...result,
+      position_offset: {
+        x: smoothed.position_x,
+        y: smoothed.position_y
+      },
+      rotation_offset: smoothed.rotation,
+      scale_factor: smoothed.scale,
+      instructions: {
+        ...result.instructions,
+        moveRight: smoothed.moveRight,
+        moveUp: smoothed.moveUp,
+        rotateCCW: smoothed.rotateCCW,
+        moveCloser: smoothed.moveCloser
+      }
+    }
+  }
+
+  /**
+   * Reset smoothing history for a template
+   */
+  resetSmoothing(templateId: string): void {
+    this.smoothedMetrics.delete(templateId)
+    this.smoothedAlignment.delete(templateId)
+  }
+
+  /**
+   * Set smoothing factor for lighting metrics (0 = no smoothing, 1 = no memory)
+   */
+  setSmoothingAlpha(alpha: number): void {
+    this.smoothingAlpha = Math.max(0, Math.min(1, alpha))
+  }
+
+  /**
+   * Set smoothing factor for alignment instructions (0 = no smoothing, 1 = no memory)
+   */
+  setAlignmentSmoothingAlpha(alpha: number): void {
+    this.alignmentSmoothingAlpha = Math.max(0, Math.min(1, alpha))
   }
 
   /**
@@ -121,6 +286,10 @@ class CalibrationService {
       }
 
       const result = await response.json()
+
+      // Reset smoothing history on new calibration
+      this.resetSmoothing(templateId)
+
       console.log(`[calibration] Calibration successful for ${templateId}`)
       return result
 
@@ -161,8 +330,17 @@ class CalibrationService {
         throw new Error(`Alignment detection failed: ${error}`)
       }
 
-      const result = await response.json()
-      return result
+      let rawResult = await response.json()
+
+      // Apply smoothing to alignment data (position, rotation, scale, instructions)
+      rawResult = this.smoothAlignmentData(templateId, rawResult)
+
+      // Apply smoothing to lighting metrics to reduce noise
+      if (rawResult.lighting_offset) {
+        rawResult.lighting_offset = this.smoothLightingMetrics(templateId, rawResult.lighting_offset)
+      }
+
+      return rawResult
 
     } catch (error) {
       console.error('Alignment detection error:', error)
@@ -193,6 +371,10 @@ class CalibrationService {
       }
 
       const result = await response.json()
+
+      // Reset smoothing history when calibration is reset
+      this.resetSmoothing(templateId)
+
       console.log(`[calibration] Reset successful for ${templateId}`)
       return result
 

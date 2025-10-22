@@ -200,6 +200,10 @@ class AdvancedAlignmentDetector:
 
             # Build template metadata with bounding box information for reuse
             template_metadata = dict(metadata or {})
+            
+            # Calculate master image quality metrics
+            template_metadata["master_quality"] = self._calculate_image_quality(raw_gray)
+            
             bounding_box = self._compute_template_bounding_box(raw_gray)
             if bounding_box:
                 template_metadata["bounding_box"] = bounding_box
@@ -1158,6 +1162,12 @@ class AdvancedAlignmentDetector:
         try:
             config = self.config["ecc"]
 
+            # Convert to grayscale for quality metrics
+            if len(image.shape) == 3:
+                gray_image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+            else:
+                gray_image = image.copy()
+
             # Preprocess input image
             processed_image = self._preprocess_for_ecc(image)
 
@@ -1392,6 +1402,18 @@ class AdvancedAlignmentDetector:
                 logger.info(
                     f"Using ECC translation directly: ({tx:.1f}, {ty:.1f})")
 
+            # Calculate image quality metrics and lighting offset
+            current_quality = self._calculate_image_quality(gray_image)
+            master_quality = template.metadata.get("master_quality", {})
+            
+            if not master_quality:
+                # Calculate it now if not stored
+                master_quality = self._calculate_image_quality(raw_template)
+                template.metadata["master_quality"] = master_quality
+            
+            lighting_offset = self._calculate_lighting_offset(
+                master_quality, current_quality)
+
             return AlignmentResult(
                 success=correlation >= config.get("min_correlation", 0.5),
                 percent_match=max(0.0, min(1.0, correlation)) * 100,
@@ -1403,24 +1425,25 @@ class AdvancedAlignmentDetector:
                 instructions={},
                 keypoints_matched=0,
                 processing_time=0,
-                timestamp=str(np.datetime64('now'))
+                timestamp=str(np.datetime64('now')),
+                lighting_offset=lighting_offset
             )
 
         except Exception as e:
             logger.error(f"ECC alignment failed: {e}")
             return None
 
-    def _hybrid_alignment(self, raw_image: np.ndarray, processed_image: np.ndarray, template: MasterTemplate) -> Optional[AlignmentResult]:
+    def _hybrid_alignment(self, raw_image: np.ndarray, processed_image: np.ndarray, template: MasterTemplate, bounding_info: Optional[Dict[str, Optional[Dict[str, Any]]]] = None) -> Optional[AlignmentResult]:
         """Perform hybrid alignment using multiple methods"""
         results = []
         weights = self.config["hybrid"]["weights"]
 
-        ecc_result = self._ecc_alignment(raw_image, template)
+        ecc_result = self._ecc_alignment(raw_image, template, bounding_info)
         if ecc_result:
             results.append((ecc_result, weights.get("ecc_alignment", 0.0)))
 
         tm_result = self._template_matching_alignment(
-            processed_image, template)
+            processed_image, template, bounding_info)
         if tm_result:
             results.append((tm_result, weights.get("template_matching", 0.0)))
 
@@ -1450,6 +1473,7 @@ class AdvancedAlignmentDetector:
         final_rotation = pose_result.rotation_offset
         final_scale = pose_result.scale_factor
         final_keypoints = pose_result.keypoints_matched
+        final_lighting_offset = pose_result.lighting_offset
 
         if ecc_result and tm_result:
             rotation_gap = abs(ecc_result.rotation_offset -
@@ -1499,12 +1523,19 @@ class AdvancedAlignmentDetector:
             instructions={},
             keypoints_matched=final_keypoints,
             processing_time=0,  # Will be set by caller
-            timestamp=str(np.datetime64('now'))
+            timestamp=str(np.datetime64('now')),
+            lighting_offset=final_lighting_offset
         )
 
-    def _template_matching_alignment(self, image: np.ndarray, template: MasterTemplate) -> Optional[AlignmentResult]:
+    def _template_matching_alignment(self, image: np.ndarray, template: MasterTemplate, bounding_info: Optional[Dict[str, Optional[Dict[str, Any]]]] = None) -> Optional[AlignmentResult]:
         """Perform template matching alignment"""
         try:
+            # Convert to grayscale for quality metrics
+            if len(image.shape) == 3:
+                gray_image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+            else:
+                gray_image = image.copy()
+            
             template_img = template.image
             config = self.config["template_matching"]
 
@@ -1567,6 +1598,18 @@ class AdvancedAlignmentDetector:
             position_offset = (template_center_x -
                                img_center[0], template_center_y - img_center[1])
 
+            # Calculate image quality metrics and lighting offset
+            current_quality = self._calculate_image_quality(gray_image)
+            master_quality = template.metadata.get("master_quality", {})
+            
+            if not master_quality:
+                # Calculate it now if not stored
+                master_quality = self._calculate_image_quality(template.raw_image)
+                template.metadata["master_quality"] = master_quality
+            
+            lighting_offset = self._calculate_lighting_offset(
+                master_quality, current_quality)
+
             return AlignmentResult(
                 success=best_match >= 0.2,
                 percent_match=best_match * 100,
@@ -1578,7 +1621,8 @@ class AdvancedAlignmentDetector:
                 instructions={},
                 keypoints_matched=1,
                 processing_time=0,
-                timestamp=str(np.datetime64('now'))
+                timestamp=str(np.datetime64('now')),
+                lighting_offset=lighting_offset
             )
 
         except Exception as e:

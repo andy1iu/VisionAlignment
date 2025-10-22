@@ -147,34 +147,122 @@ const RegionCalibrationPanel: React.FC<RegionCalibrationPanelProps> = ({
     }
   }
 
-  const renderQualityMetrics = (metrics: QualityMetrics, title: string) => (
-    <div style={{
-      backgroundColor: '#2a2a2a',
-      padding: '12px',
-      borderRadius: '4px',
-      marginBottom: '12px'
-    }}>
-      <h4 style={{ margin: '0 0 8px 0', color: '#fff' }}>{title}</h4>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '13px' }}>
-        <div>
-          <span style={{ color: '#999' }}>Brightness:</span>{' '}
-          <span style={{ color: '#fff' }}>{metrics.brightness?.toFixed(2) || 'N/A'}</span>
-        </div>
-        <div>
-          <span style={{ color: '#999' }}>Contrast:</span>{' '}
-          <span style={{ color: '#fff' }}>{metrics.contrast?.toFixed(2) || 'N/A'}</span>
-        </div>
-        <div>
-          <span style={{ color: '#999' }}>Clipping:</span>{' '}
-          <span style={{ color: '#fff' }}>{metrics.clipping?.toFixed(2) || 'N/A'}</span>
-        </div>
-        <div>
-          <span style={{ color: '#999' }}>Saturation:</span>{' '}
-          <span style={{ color: '#fff' }}>{metrics.saturation?.toFixed(2) || 'N/A'}</span>
+  const renderQualityMetrics = (lighting_offset: any, title: string) => {
+    // Check if this is percentage-based lighting_offset or just raw master_quality
+    const isMasterQuality = title.includes('Master')
+    const hasPercentages = lighting_offset && 'brightness_master' in lighting_offset
+
+    const formatMetric = (
+      name: string,
+      percentChange?: number,
+      masterVal?: number,
+      currentVal?: number
+    ) => {
+      if (isMasterQuality || !hasPercentages) {
+        // Just show raw values for master quality
+        const value = lighting_offset?.[name.toLowerCase()]
+        return (
+          <div key={name} style={{
+            borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+            paddingBottom: '8px'
+          }}>
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <span style={{ fontSize: '11px', color: '#999' }}>{name}</span>
+              <span style={{ fontSize: '14px', fontWeight: 700, color: '#fff' }}>
+                {value !== undefined ? value.toFixed(2) : 'N/A'}
+              </span>
+            </div>
+          </div>
+        )
+      } else {
+        // Show percentage difference with master/current values
+        const absChange = percentChange !== undefined ? Math.abs(percentChange) : 0
+        const color = absChange < 5 ? '#137333' : absChange < 15 ? '#ea8600' : '#d93025'
+
+        return (
+          <div key={name} style={{
+            borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+            paddingBottom: '8px'
+          }}>
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '4px'
+            }}>
+              <span style={{ fontSize: '11px', color: '#999' }}>{name}</span>
+              <span style={{
+                fontSize: '14px',
+                fontWeight: 700,
+                color
+              }}>
+                {percentChange !== undefined
+                  ? `${percentChange > 0 ? '+' : ''}${percentChange.toFixed(1)}%`
+                  : 'N/A'}
+              </span>
+            </div>
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: '9px',
+              color: '#666'
+            }}>
+              <span>Master: {masterVal !== undefined ? masterVal.toFixed(2) : 'N/A'}</span>
+              <span>Current: {currentVal !== undefined ? currentVal.toFixed(2) : 'N/A'}</span>
+            </div>
+          </div>
+        )
+      }
+    }
+
+    return (
+      <div style={{
+        backgroundColor: '#2a2a2a',
+        padding: '12px',
+        borderRadius: '4px',
+        marginBottom: '12px'
+      }}>
+        <h4 style={{ margin: '0 0 12px 0', color: '#6A7FDB', fontSize: '12px', textTransform: 'uppercase' }}>
+          {title}
+        </h4>
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
+          fontSize: '11px'
+        }}>
+          {formatMetric(
+            'Brightness',
+            lighting_offset?.brightness,
+            lighting_offset?.brightness_master,
+            lighting_offset?.brightness_current
+          )}
+          {formatMetric(
+            'Contrast',
+            lighting_offset?.contrast,
+            lighting_offset?.contrast_master,
+            lighting_offset?.contrast_current
+          )}
+          {formatMetric(
+            'Clipping',
+            lighting_offset?.clipping,
+            lighting_offset?.clipping_master,
+            lighting_offset?.clipping_current
+          )}
+          {formatMetric(
+            'Saturation',
+            lighting_offset?.saturation,
+            lighting_offset?.saturation_master,
+            lighting_offset?.saturation_current
+          )}
         </div>
       </div>
-    </div>
-  )
+    )
+  }
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -399,7 +487,7 @@ const RegionCalibrationPanel: React.FC<RegionCalibrationPanelProps> = ({
                   </div>
 
                   {alignmentResult.lighting_offset && renderQualityMetrics(
-                    alignmentResult.lighting_offset as QualityMetrics,
+                    alignmentResult.lighting_offset,
                     'Current Image Quality'
                   )}
                 </div>
