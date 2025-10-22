@@ -729,11 +729,6 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         <div className="camera-title">
           <Camera size={20} />
           <span>Camera Feed</span>
-          {isCalibrated && (
-            <span className="countdown-badge">
-              {isComparingAlignment ? 'Comparing...' : `Next capture: ${countdown}s`}
-            </span>
-          )}
         </div>
         <div className="header-controls">
           <div

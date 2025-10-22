@@ -850,7 +850,7 @@
 
 .alignment-preview {
   height: calc(100% - 60px);
-  overflow: auto;
+  overflow: hidden;
 }
 
 @media (max-width: 1024px) {
