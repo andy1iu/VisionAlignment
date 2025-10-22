@@ -1938,10 +1938,24 @@ class AdvancedAlignmentDetector:
             instructions['rotateCCW'] += 180
 
         # Distance adjustment (moveCloser)
-        if result.scale_factor < 0.85:
-            instructions['moveCloser'] = (1.0 - result.scale_factor) * 50
-        elif result.scale_factor > 1.15:
-            instructions['moveCloser'] = -(result.scale_factor - 1.0) * 50
+        # Use configured scale_deadzone instead of hardcoded thresholds
+        movement_config = self.config.get('movement', {})
+        scale_deadzone = movement_config.get('scale_deadzone', 0.02)
+        move_closer_gain = movement_config.get('move_closer_gain', 50.0)
+        
+        scale_deviation = result.scale_factor - 1.0
+        
+        # Only move if scale deviation exceeds deadzone
+        if abs(scale_deviation) > scale_deadzone:
+            # Apply deadzone: subtract deadzone from the deviation
+            if scale_deviation > 0:
+                adjusted_deviation = scale_deviation - scale_deadzone
+            else:
+                adjusted_deviation = scale_deviation + scale_deadzone
+            
+            # Negative moveCloser = move away (object too large)
+            # Positive moveCloser = move closer (object too small)
+            instructions['moveCloser'] = -adjusted_deviation * move_closer_gain
         else:
             instructions['moveCloser'] = 0.0
 
