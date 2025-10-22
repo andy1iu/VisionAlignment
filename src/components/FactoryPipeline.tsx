@@ -411,10 +411,9 @@ const FactoryPipeline: FC<FactoryPipelineProps> = ({
         }
       } else {
         console.warn(`Template ${node.templateId} not available in backend for camera station ${nodeId}`);
-        // Offer to capture template
-        if (confirm(`Template ${node.templateId} not found. Would you like to capture it from the current camera frame?`)) {
-          await captureTemplate(node.templateId, node.cameraId || 'default');
-        }
+        // Auto-capture template silently
+        console.log(`Auto-capturing template ${node.templateId} for camera ${node.cameraId || 'default'}`);
+        await captureTemplate(node.templateId, node.cameraId || 'default');
       }
     }
   }, [availableTemplates, captureTemplate, nodes]);
