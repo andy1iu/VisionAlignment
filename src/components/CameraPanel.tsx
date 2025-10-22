@@ -5,6 +5,7 @@ import { baslerCameraService, CameraConfig, CameraFrame } from '../services/came
 import { alignmentService } from '../services/alignmentService'
 import { calibrationService, RegionAlignmentResult } from '../services/calibrationService'
 import { timerService } from '../services/timerService'
+import { cameraStateService } from '../services/cameraStateService'
 import AlignmentGameOverlay from './AlignmentGameOverlay'
 import './CameraPanel.css'
 
@@ -52,8 +53,11 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   })
   const [countdown, setCountdown] = useState<number>(30)
   const [isComparingAlignment, setIsComparingAlignment] = useState(false)
-  const [gameMode, setGameMode] = useState(false)
   const [calibrationMode, setCalibrationMode] = useState(false)
+
+  // Load initial state from shared service
+  const [gameMode, setGameMode] = useState(() => cameraStateService.getGameMode(cameraId))
+  const [isCalibrated, setIsCalibrated] = useState(() => cameraStateService.isCalibrated(cameraId))
   type CanvasCalibrationPoint = {
     canvasX: number
     canvasY: number
@@ -62,7 +66,6 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
   }
 
   const [calibrationPoints, setCalibrationPoints] = useState<CanvasCalibrationPoint[]>([])
-  const [isCalibrated, setIsCalibrated] = useState(false)
   const [regionAlignmentData, setRegionAlignmentData] = useState<RegionAlignmentResult | null>(null)
   const [latestFrameBase64, setLatestFrameBase64] = useState<string | null>(null)
   const [metricDisplayMode, setMetricDisplayMode] = useState<'percent' | 'absolute'>('percent')
@@ -383,13 +386,13 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
 
     return () => {
       isMounted = false
-      if (unsubscribe) {
-        unsubscribe()
-      }
+      // NOTE: Do NOT unsubscribe or disconnect camera here!
+      // Camera connections should persist across navigation.
+      // Only clean up local component state.
       setIsCapturing(false)
       isCapturingRef.current = false
     }
-  }, [cameraId, streamUrl, handleFrameCapture])
+  }, [cameraId, streamUrl, handleFrameCapture, cameraSettings])
 
   // Stop the auto-compare timer
   const stopAutoCompareTimer = useCallback(() => {
@@ -522,20 +525,36 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
     }
   }, [templateId, startAutoCompareTimer, stopAutoCompareTimer])
 
+  // Subscribe to state changes from other views
+  useEffect(() => {
+    const unsubscribe = cameraStateService.subscribe((changedCameraId, state) => {
+      if (changedCameraId === cameraId) {
+        console.log(`[CameraPanel] State updated from external source for ${cameraId}:`, state)
+        setGameMode(state.gameMode)
+        setIsCalibrated(state.isCalibrated)
+      }
+    })
+
+    return unsubscribe
+  }, [cameraId])
+
   // Check calibration status on mount
   useEffect(() => {
     const checkCalibrationStatus = async () => {
       if (templateId && templateId !== 'N/A') {
         try {
           const status = await calibrationService.getStatus(templateId)
-          setIsCalibrated(status.has_template)
+          const calibrated = status.has_template
+          setIsCalibrated(calibrated)
+          // Sync to shared state
+          cameraStateService.setCalibrated(cameraId, calibrated, templateId)
         } catch (error) {
           console.error('Failed to check calibration status:', error)
         }
       }
     }
     checkCalibrationStatus()
-  }, [templateId])
+  }, [templateId, cameraId])
 
   // Start region alignment detection if calibrated
   useEffect(() => {
@@ -677,6 +696,9 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
         setCalibrationMode(false)
         setCalibrationPoints([])
 
+        // Sync to shared state service
+        cameraStateService.setCalibrated(cameraId, true, result.template_id)
+
         if (latestFrameBase64) {
           drawFrameFromBase64(normalizeFrameData(latestFrameBase64), [])
         }
@@ -711,6 +733,10 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
       await calibrationService.resetCalibration(templateId || 'default_template')
       setIsCalibrated(false)
       setRegionAlignmentData(null)
+
+      // Sync to shared state service
+      cameraStateService.setCalibrated(cameraId, false)
+
       console.log('[CALIBRATION] ✓ Calibration reset successfully')
     } catch (error) {
       console.error('[CALIBRATION] ✗ Failed to reset calibration:', error)
@@ -751,7 +777,11 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
             </button>
             <button
               className={`snapshot-button secondary ${gameMode ? 'active' : ''}`}
-              onClick={() => setGameMode(!gameMode)}
+              onClick={() => {
+                const newMode = !gameMode
+                setGameMode(newMode)
+                cameraStateService.setGameMode(cameraId, newMode)
+              }}
               title="Toggle game mode with directional arrows"
             >
               <Gamepad2 size={16} />
