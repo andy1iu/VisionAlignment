@@ -86,17 +86,6 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
       status: 'active'
     },
     {
-      id: 'demo',
-      title: 'Gamified Demo',
-      description: 'Interactive alignment demo with scoring & achievements',
-      icon: Gamepad2,
-      color: '#667eea',
-      count: null,
-      trend: 'NEW',
-      status: 'active',
-      special: true
-    },
-    {
       id: 'analytics',
       title: 'Analytics & Reports',
       description: 'View performance metrics and reports',
@@ -274,7 +263,7 @@ const MainDashboard: React.FC<MainDashboardProps> = () => {
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ delay: index * 0.1 }}
-                  onClick={() => item.id === 'demo' ? navigate('/demo') : setCurrentView(item.id as any)}
+                  onClick={() => setCurrentView(item.id as any)}
                   whileHover={{ scale: 1.02, y: -4 }}
                   whileTap={{ scale: 0.98 }}
                 >

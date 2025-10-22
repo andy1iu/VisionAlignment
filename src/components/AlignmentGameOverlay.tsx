@@ -9,7 +9,9 @@ import {
   RotateCw,
   CheckCircle2,
   Target,
-  Award
+  Award,
+  Maximize2,
+  Minimize2
 } from 'lucide-react'
 import './AlignmentGameOverlay.css'
 
@@ -126,126 +128,13 @@ const AlignmentGameOverlay: React.FC<AlignmentGameOverlayProps> = ({
             {Math.round(percentMatch)}%
           </text>
         </svg>
-        <div className="quality-score-label">Quality Score: {qualityScore.toFixed(0)}</div>
       </div>
 
-      {/* Consolidated Instructions Panel */}
-      <motion.div
-        className="instructions-panel"
-        initial={{ x: 20, opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
-        transition={{ duration: 0.4 }}
-      >
-        <div className="instructions-header">
-          <Target size={16} />
-          <span>Alignment Adjustments</span>
-        </div>
-        <div className="instructions-list">
-          {/* Horizontal Movement */}
-          {shouldShowArrow(instructions.moveRight) && (
-            <div className="instruction-row">
-              <div className="instruction-icon horizontal">
-                {instructions.moveRight > 0 ? (
-                  <ArrowRight size={20} />
-                ) : (
-                  <ArrowLeft size={20} />
-                )}
-              </div>
-              <div className="instruction-details">
-                <div className="instruction-name">
-                  {instructions.moveRight > 0 ? 'Move Right' : 'Move Left'}
-                </div>
-                <div className="instruction-value">
-                  {Math.abs(instructions.moveRight).toFixed(2)} mm
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Vertical Movement */}
-          {shouldShowArrow(instructions.moveUp) && (
-            <div className="instruction-row">
-              <div className="instruction-icon horizontal">
-                {instructions.moveUp > 0 ? (
-                  <ArrowUp size={20} />
-                ) : (
-                  <ArrowDown size={20} />
-                )}
-              </div>
-              <div className="instruction-details">
-                <div className="instruction-name">
-                  {instructions.moveUp > 0 ? 'Move Up' : 'Move Down'}
-                </div>
-                <div className="instruction-value">
-                  {Math.abs(instructions.moveUp).toFixed(2)} mm
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Rotation */}
-          {shouldShowArrow(instructions.rotateCCW) && (
-            <div className="instruction-row">
-              <div className="instruction-icon rotation">
-                {instructions.rotateCCW > 0 ? (
-                  <RotateCcw size={20} />
-                ) : (
-                  <RotateCw size={20} />
-                )}
-              </div>
-              <div className="instruction-details">
-                <div className="instruction-name">
-                  {instructions.rotateCCW > 0 ? 'Rotate CCW' : 'Rotate CW'}
-                </div>
-                <div className="instruction-value">
-                  {Math.abs(instructions.rotateCCW).toFixed(2)}°
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Depth/Closer */}
-          {shouldShowArrow(instructions.moveCloser) && (
-            <div className="instruction-row">
-              <div className="instruction-icon depth">
-                <div className="depth-rings-small">
-                  <div className="ring" />
-                  <div className="ring" />
-                </div>
-              </div>
-              <div className="instruction-details">
-                <div className="instruction-name">
-                  {instructions.moveCloser > 0 ? 'Move Closer' : 'Move Farther'}
-                </div>
-                <div className="instruction-value">
-                  {Math.abs(instructions.moveCloser).toFixed(2)} mm
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </motion.div>
-
       {/* Visual Direction Indicators on Feed - Modern Cross Layout */}
-      {/* NOTE: Arrows show OFFSET direction (opposite of correction needed) */}
+      {/* Arrows show CORRECTION direction (where to move the object) */}
       <div className="visual-indicators-modern">
-        {/* Left Arrow - shows when object needs to move RIGHT (object appears left of target) */}
+        {/* Right Arrow - show when moveRight is positive (need to move RIGHT) */}
         {shouldShowArrow(instructions.moveRight) && instructions.moveRight > 0 && (
-          <motion.div
-            className="modern-arrow-container left"
-            animate={{ x: [0, -8, 0], opacity: [0.7, 1, 0.7] }}
-            transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
-          >
-            <div className="modern-arrow">
-              <div className="arrow-glow"></div>
-              <ArrowLeft size={32} strokeWidth={2.5} />
-            </div>
-            <div className="arrow-value">{Math.abs(instructions.moveRight).toFixed(1)} mm</div>
-          </motion.div>
-        )}
-
-        {/* Right Arrow - shows when object needs to move LEFT (object appears right of target) */}
-        {shouldShowArrow(instructions.moveRight) && instructions.moveRight < 0 && (
           <motion.div
             className="modern-arrow-container right"
             animate={{ x: [0, 8, 0], opacity: [0.7, 1, 0.7] }}
@@ -259,23 +148,23 @@ const AlignmentGameOverlay: React.FC<AlignmentGameOverlayProps> = ({
           </motion.div>
         )}
 
-        {/* Down Arrow - shows when object needs to move UP (object appears below target) */}
-        {shouldShowArrow(instructions.moveUp) && instructions.moveUp > 0 && (
+        {/* Left Arrow - show when moveRight is negative (need to move LEFT) */}
+        {shouldShowArrow(instructions.moveRight) && instructions.moveRight < 0 && (
           <motion.div
-            className="modern-arrow-container down"
-            animate={{ y: [0, 8, 0], opacity: [0.7, 1, 0.7] }}
+            className="modern-arrow-container left"
+            animate={{ x: [0, -8, 0], opacity: [0.7, 1, 0.7] }}
             transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
           >
             <div className="modern-arrow">
               <div className="arrow-glow"></div>
-              <ArrowDown size={32} strokeWidth={2.5} />
+              <ArrowLeft size={32} strokeWidth={2.5} />
             </div>
-            <div className="arrow-value">{Math.abs(instructions.moveUp).toFixed(1)} mm</div>
+            <div className="arrow-value">{Math.abs(instructions.moveRight).toFixed(1)} mm</div>
           </motion.div>
         )}
 
-        {/* Up Arrow - shows when object needs to move DOWN (object appears above target) */}
-        {shouldShowArrow(instructions.moveUp) && instructions.moveUp < 0 && (
+        {/* Up Arrow - show when moveUp is positive (need to move UP) */}
+        {shouldShowArrow(instructions.moveUp) && instructions.moveUp > 0 && (
           <motion.div
             className="modern-arrow-container up"
             animate={{ y: [0, -8, 0], opacity: [0.7, 1, 0.7] }}
@@ -284,6 +173,21 @@ const AlignmentGameOverlay: React.FC<AlignmentGameOverlayProps> = ({
             <div className="modern-arrow">
               <div className="arrow-glow"></div>
               <ArrowUp size={32} strokeWidth={2.5} />
+            </div>
+            <div className="arrow-value">{Math.abs(instructions.moveUp).toFixed(1)} mm</div>
+          </motion.div>
+        )}
+
+        {/* Down Arrow - show when moveUp is negative (need to move DOWN) */}
+        {shouldShowArrow(instructions.moveUp) && instructions.moveUp < 0 && (
+          <motion.div
+            className="modern-arrow-container down"
+            animate={{ y: [0, 8, 0], opacity: [0.7, 1, 0.7] }}
+            transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
+          >
+            <div className="modern-arrow">
+              <div className="arrow-glow"></div>
+              <ArrowDown size={32} strokeWidth={2.5} />
             </div>
             <div className="arrow-value">{Math.abs(instructions.moveUp).toFixed(1)} mm</div>
           </motion.div>
@@ -310,6 +214,42 @@ const AlignmentGameOverlay: React.FC<AlignmentGameOverlayProps> = ({
             <div className="arrow-value">{Math.abs(instructions.rotateCCW).toFixed(1)}°</div>
           </motion.div>
         )}
+
+        {/* Depth Indicator - Move Closer (positive) shows shrink/inward icon */}
+        {shouldShowArrow(instructions.moveCloser) && instructions.moveCloser > 0 && (
+          <motion.div
+            className="modern-arrow-container depth-closer"
+            animate={{
+              scale: [1, 0.85, 1],
+              opacity: [0.7, 1, 0.7]
+            }}
+            transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
+          >
+            <div className="modern-arrow">
+              <div className="arrow-glow depth-glow"></div>
+              <Minimize2 size={28} strokeWidth={2.5} />
+            </div>
+            <div className="arrow-value">{Math.abs(instructions.moveCloser).toFixed(1)} mm</div>
+          </motion.div>
+        )}
+
+        {/* Depth Indicator - Move Farther (negative) shows expand/outward icon */}
+        {shouldShowArrow(instructions.moveCloser) && instructions.moveCloser < 0 && (
+          <motion.div
+            className="modern-arrow-container depth-farther"
+            animate={{
+              scale: [1, 1.15, 1],
+              opacity: [0.7, 1, 0.7]
+            }}
+            transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
+          >
+            <div className="modern-arrow">
+              <div className="arrow-glow depth-glow"></div>
+              <Maximize2 size={28} strokeWidth={2.5} />
+            </div>
+            <div className="arrow-value">{Math.abs(instructions.moveCloser).toFixed(1)} mm</div>
+          </motion.div>
+        )}
       </div>
 
       {/* Milestone Notification */}
@@ -332,20 +272,6 @@ const AlignmentGameOverlay: React.FC<AlignmentGameOverlayProps> = ({
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* Milestone Badges Display */}
-      <div className="milestones-bar">
-        {milestones.map(milestone => (
-          <motion.div
-            key={milestone.id}
-            className={`milestone-badge ${milestone.unlocked ? 'unlocked' : 'locked'}`}
-            whileHover={{ scale: 1.05 }}
-            title={`${milestone.title} (${milestone.threshold}%)`}
-          >
-            <milestone.icon size={18} />
-          </motion.div>
-        ))}
-      </div>
 
       {/* Precision Status */}
       {percentMatch >= 99 && (

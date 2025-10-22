@@ -169,39 +169,69 @@
 }
 
 .modern-arrow-container.right {
-  right: 35%;
-  top: 50%;
+  left: 56%;
+  top: 40%;
   transform: translateY(-50%);
 }
 
 .modern-arrow-container.left {
   left: 35%;
-  top: 50%;
+  top: 40%;
   transform: translateY(-50%);
 }
 
 .modern-arrow-container.up {
-  top: 15%;
-  left: 50%;
+  top: 5%;
+  left: 46%;
   transform: translateX(-50%);
 }
 
 .modern-arrow-container.down {
-  bottom: 30%;
-  left: 48%;
+  top: 78%;
+  left: 46%;
   transform: translateX(-50%);
 }
 
 .modern-arrow-container.rotate {
-  top: 30%;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 40%;
+  left: 47%;
+  transform: translate(-50%, -50%);
 }
 
 .modern-arrow-container.rotate .modern-arrow {
   background: rgba(255, 255, 255, 0.95);
   border-color: rgba(234, 134, 0, 0.2);
   color: #ea8600;
+}
+
+/* Depth indicators - top left corner */
+.modern-arrow-container.depth-closer {
+  top: 5%;
+  left: 3%;
+  transform: none;
+}
+
+.modern-arrow-container.depth-farther {
+  top: 5%;
+  left: 3%;
+  transform: none;
+}
+
+.modern-arrow-container.depth-closer .modern-arrow,
+.modern-arrow-container.depth-farther .modern-arrow {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(19, 115, 51, 0.2);
+  color: #137333;
+}
+
+.modern-arrow-container.depth-closer .arrow-value,
+.modern-arrow-container.depth-farther .arrow-value {
+  color: #137333;
+  border-color: rgba(19, 115, 51, 0.2);
+}
+
+.depth-glow {
+  background: radial-gradient(circle, rgba(19, 115, 51, 0.3) 0%, transparent 70%);
 }
 
 .arrow-value {

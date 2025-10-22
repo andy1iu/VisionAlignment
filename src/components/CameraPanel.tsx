@@ -839,9 +839,9 @@ const CameraPanel: React.FC<CameraPanelProps> = ({
 
               {/* Game Mode Overlay */}
               <AlignmentGameOverlay
-                instructions={instructions}
-                percentMatch={percentMatch}
-                isActive={gameMode && percentMatch > 0}
+                instructions={instructionSource}
+                percentMatch={matchPercent}
+                isActive={gameMode && matchPercent > 0}
               />
 
               {/* Calibration Mode Instruction Overlay - Bottom Left Corner */}
