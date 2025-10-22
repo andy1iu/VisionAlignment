@@ -106,10 +106,10 @@ Quality(deviation) = exp(-(deviation / sigma)²)
 percent_match = 100 × alignment_quality
 
 alignment_quality = 
-    position_quality    × 0.39 +
-    rotation_quality    × 0.39 +
+    position_quality    × 0.37 +
+    rotation_quality    × 0.37 +
     scale_quality       × 0.10 +
-    lighting_quality    × 0.03 +
+    lighting_quality    × 0.07 +
     feature_quality     × 0.05 +
     boundary_quality    × 0.04
 ```
@@ -176,10 +176,10 @@ All these parameters can be adjusted in `backend/alignment_algorithm.py` under t
     "rotation_sigma_degrees": 10.0,     # Rotation tolerance
     "scale_sigma": 0.06,                # Scale tolerance
     "lighting_sigma_percent": 30.0,     # Lighting tolerance
-    "position_weight": 0.39,            # Weight in final score
-    "rotation_weight": 0.39,
+    "position_weight": 0.37,            # Weight in final score
+    "rotation_weight": 0.37,
     "scale_weight": 0.10,
-    "lighting_weight": 0.03,
+    "lighting_weight": 0.07,
     "feature_weight": 0.05,
     "boundary_weight": 0.04,
     "success_threshold": 80.0,          # Minimum for success

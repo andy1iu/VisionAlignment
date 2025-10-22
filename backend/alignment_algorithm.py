@@ -146,7 +146,7 @@ class AdvancedAlignmentDetector:
                 "pixel_to_mm": 0.146,
                 "pixel_deadzone": 0.5,
                 "rotation_deadzone": 0.2,
-                "scale_deadzone": 0.02,
+                "scale_deadzone": 0.03,  # 3% deadzone to account for calibration variance
                 "move_closer_gain": 50.0,
                 "translation_max": 200.0,
                 "rotation_max": 45.0,
@@ -160,10 +160,10 @@ class AdvancedAlignmentDetector:
                 "rotation_sigma_degrees": 10.0,         # Rotation std dev (gentler: 95% at 5°, 90% at 6.6°)
                 "scale_sigma": 0.06,                    # Scale std dev (gentler: 95% at 3%, 90% at 4%)
                 "lighting_sigma_percent": 30.0,         # Lighting deviation std dev (gentler: 95% at 15%, 90% at 20%)
-                "position_weight": 0.39,                # Weight for position quality
-                "rotation_weight": 0.39,                # Weight for rotation quality
+                "position_weight": 0.37,                # Weight for position quality (reduced for lighting)
+                "rotation_weight": 0.37,                # Weight for rotation quality (reduced for lighting)
                 "scale_weight": 0.10,                   # Weight for scale quality
-                "lighting_weight": 0.03,                # Weight for image quality metrics
+                "lighting_weight": 0.07,                # Weight for image quality metrics (increased from 3% to 7%)
                 "feature_weight": 0.05,                 # Weight for feature matching quality
                 "boundary_weight": 0.04,                # Weight for boundary quality
                 "success_threshold": 80.0,              # Minimum percent_match for success
@@ -1117,10 +1117,10 @@ class AdvancedAlignmentDetector:
             # Get alignment quality config
             quality_config = self.config.get("alignment_quality", {})
             use_exponential = quality_config.get("use_exponential_decay", True)
-            pos_weight = quality_config.get("position_weight", 0.39)
-            rot_weight = quality_config.get("rotation_weight", 0.39)
+            pos_weight = quality_config.get("position_weight", 0.37)
+            rot_weight = quality_config.get("rotation_weight", 0.37)
             scale_weight = quality_config.get("scale_weight", 0.10)
-            lighting_weight = quality_config.get("lighting_weight", 0.03)
+            lighting_weight = quality_config.get("lighting_weight", 0.07)
             feature_weight = quality_config.get("feature_weight", 0.05)
             boundary_weight = quality_config.get("boundary_weight", 0.04)
             
@@ -1188,7 +1188,15 @@ class AdvancedAlignmentDetector:
                 lighting_quality = max(0.0, 1.0 - min(1.0, avg_lighting_dev / max_lighting_dev))
             
             # 5. Feature matching quality
-            feature_quality = match_ratio
+            # Apply floor to feature quality - when alignment is good, feature matching should be high
+            # Only penalize if match_ratio drops significantly below expected baseline
+            baseline_match_ratio = 0.70  # Expected minimum for well-aligned regions
+            if match_ratio >= baseline_match_ratio:
+                # Above baseline: quality is excellent (90-100%)
+                feature_quality = 0.9 + 0.1 * ((match_ratio - baseline_match_ratio) / (1.0 - baseline_match_ratio))
+            else:
+                # Below baseline: penalize proportionally
+                feature_quality = match_ratio / baseline_match_ratio * 0.9
             
             # 6. Boundary quality - check geometric boundaries
             # This is just for the quality calculation, not the status
@@ -1203,7 +1211,7 @@ class AdvancedAlignmentDetector:
             boundary_quality = 1.0 if geometrically_inside else 0.5
 
             # Combined alignment quality (weighted average)
-            # Weights: position(39%) + rotation(39%) + scale(10%) + lighting(3%) + feature(5%) + boundary(4%) = 100%
+            # Weights: position(37%) + rotation(37%) + scale(10%) + lighting(7%) + feature(5%) + boundary(4%) = 100%
             alignment_quality = (
                 position_quality * pos_weight +
                 rotation_quality * rot_weight +
